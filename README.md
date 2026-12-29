@@ -18,7 +18,7 @@ The instrument readout separates the coarse and fine dial values and shows their
 
 Level 1 includes an on-screen lesson: turn the dials with the click controls or arrow keys, match the target gap, then calibrate the bridge. Calibration starts the marble run automatically; wait for a marble to reach the goal.
 
-After a successful calibration, three enchanted marbles roll along the bridge. They bounce off the bridge ends, three visible bumpers, and one another; collisions are visual only and do not affect calibration or moves.
+The introductory loom keeps its warp threads straight, and its marble bridge has no bumpers. Later bridges add three visible bumpers; marbles bounce off them, the bridge ends, and one another. Collisions are visual only and do not affect calibration or moves.
 
 A marble must reach the visible goal on each calibrated bridge before advancing. Reach all five goals to win. Running out of moves displays defeat; retry the same bridge to restore its 40-move budget.
 

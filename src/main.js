@@ -227,23 +227,25 @@ function advanceMarbles(elapsedSeconds) {
       marble.velocity = -Math.abs(marble.velocity);
     }
 
-    for (const obstacle of marbleObstaclePositions) {
-      const nearEdge = obstacle - obstacleReach;
-      const farEdge = obstacle + obstacleReach;
-      if (marble.velocity > 0 && previousPosition <= nearEdge && marble.position >= nearEdge) {
-        marble.position = nearEdge;
-        marble.velocity = -Math.abs(marble.velocity);
-        break;
-      }
-      if (marble.velocity < 0 && previousPosition >= farEdge && marble.position <= farEdge) {
-        marble.position = farEdge;
-        marble.velocity = Math.abs(marble.velocity);
-        break;
-      }
-      if (marble.position > nearEdge && marble.position < farEdge) {
-        marble.position = marble.velocity > 0 ? nearEdge : farEdge;
-        marble.velocity *= -1;
-        break;
+    if (state.round > 0) {
+      for (const obstacle of marbleObstaclePositions) {
+        const nearEdge = obstacle - obstacleReach;
+        const farEdge = obstacle + obstacleReach;
+        if (marble.velocity > 0 && previousPosition <= nearEdge && marble.position >= nearEdge) {
+          marble.position = nearEdge;
+          marble.velocity = -Math.abs(marble.velocity);
+          break;
+        }
+        if (marble.velocity < 0 && previousPosition >= farEdge && marble.position <= farEdge) {
+          marble.position = farEdge;
+          marble.velocity = Math.abs(marble.velocity);
+          break;
+        }
+        if (marble.position > nearEdge && marble.position < farEdge) {
+          marble.position = marble.velocity > 0 ? nearEdge : farEdge;
+          marble.velocity *= -1;
+          break;
+        }
       }
     }
 
@@ -668,19 +670,6 @@ function drawIntroLoftBackground(width, height) {
   );
   drawFloor(width, height);
 
-  const threadColors = ["#d67c68", "#d8bf72", "#8eaa91"];
-  threadColors.forEach((color, index) => {
-    const threadX = width * (0.32 + index * 0.18);
-    context.beginPath();
-    context.moveTo(threadX, 0);
-    context.bezierCurveTo(threadX + 16, height * 0.04, threadX - 12, height * 0.07, threadX + 3, height * 0.11);
-    context.strokeStyle = color;
-    context.globalAlpha = 0.3;
-    context.lineWidth = 2;
-    context.stroke();
-  });
-  context.globalAlpha = 1;
-
   for (let i = 0; i < 10; i += 1) {
     const moteX = (i * 193 + 61) % width;
     const moteY = height * (0.2 + ((i * 17) % 46) / 100);
@@ -917,12 +906,14 @@ function drawLoom(x, y, width, height, mobile) {
   star(fabricX + fabricWidth * 0.25, fabricTop + fabricHeight * 0.36, motifSize, motifSize * 0.38, 4, "#e8d28a");
   star(fabricX + fabricWidth * 0.5, fabricTop + fabricHeight * 0.66, motifSize * 0.8, motifSize * 0.3, 4, "#c3d6c1");
   star(fabricX + fabricWidth * 0.75, fabricTop + fabricHeight * 0.36, motifSize, motifSize * 0.38, 4, "#e8d28a");
-  context.save();
-  context.translate(x + width * 0.5, fabricTop + fabricHeight * 0.5);
-  context.rotate(Math.PI / 4);
-  context.strokeStyle = "#d5bd79";
-  context.strokeRect(-fabricHeight * 0.22, -fabricHeight * 0.22, fabricHeight * 0.44, fabricHeight * 0.44);
-  context.restore();
+  if (state.round !== 0) {
+    context.save();
+    context.translate(x + width * 0.5, fabricTop + fabricHeight * 0.5);
+    context.rotate(Math.PI / 4);
+    context.strokeStyle = "#d5bd79";
+    context.strokeRect(-fabricHeight * 0.22, -fabricHeight * 0.22, fabricHeight * 0.44, fabricHeight * 0.44);
+    context.restore();
+  }
   context.restore();
 
   for (let i = 0; i < 18; i += 1) {
@@ -1036,15 +1027,17 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibra
     const radius = compact ? 2.5 : 3.5;
     const obstacleHalfWidth = 4;
     state.marbleRadiusRatio = radius / span;
-    state.obstacleHalfWidthRatio = obstacleHalfWidth / span;
+    state.obstacleHalfWidthRatio = state.round === 0 ? 0 : obstacleHalfWidth / span;
     line(start, marbleTrackY, end, marbleTrackY, "#65786d", 1);
     box(start - 3, marbleTrackY - 5, 6, 10, "#62593f", "#c5a96c", 2);
     box(end - 3, marbleTrackY - 5, 6, 10, "#62593f", "#c5a96c", 2);
-    marbleObstaclePositions.forEach((position) => {
-      const obstacleX = start + position * span;
-      box(obstacleX - obstacleHalfWidth, marbleTrackY - 5, obstacleHalfWidth * 2, 10, "#756443", "#d0b779", 2);
-      circle(obstacleX, marbleTrackY - 1, 1.4, "#f5e4ad");
-    });
+    if (state.round > 0) {
+      marbleObstaclePositions.forEach((position) => {
+        const obstacleX = start + position * span;
+        box(obstacleX - obstacleHalfWidth, marbleTrackY - 5, obstacleHalfWidth * 2, 10, "#756443", "#d0b779", 2);
+        circle(obstacleX, marbleTrackY - 1, 1.4, "#f5e4ad");
+      });
+    }
     marbles.forEach((marble, index) => {
       const color = marbleColors[index % marbleColors.length];
       const marbleX = start + marble.position * span;
