@@ -24,6 +24,8 @@ The introductory loom keeps its warp threads straight, and its marble bridge has
 
 A marble must reach the visible goal after each successful calibration sequence. Reach the Level 2 goal to win. Running out of moves displays defeat; retry to restore the applicable move budget.
 
+Dial markers ease into each new measurement, and rolling marbles leave a subtle motion trail. Locally generated sound effects accompany dial turns, calibration, thread collisions, victory, and defeat; audio starts after the first mouse or keyboard input and uses no external sound assets.
+
 Mouse: click title/menu and in-game action buttons. Click the left/right half of the coarse screw-thimble for `−/+ 0.10 mm`; click the left/right half of the fine thimble for `−/+ 0.01 mm`.
 
 Keyboard: on the title screen, Enter/Space plays, I opens instructions, and R restarts. During play, arrow keys make fine adjustments; hold Shift for coarse adjustments. Home/End turn the micrometer toward its limit one dial step per move. Press Enter/Space to calibrate, release marbles, or continue; Escape returns to the title, and R restarts.

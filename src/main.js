@@ -51,6 +51,10 @@ const state = {
   lastWarpCollisionTime: -Infinity,
   feedback: "Adjust the bridge gap to the required measurement.",
   feedbackType: "quiet",
+  dialAnimation: {
+    coarse: { offset: 0, startedAt: 0 },
+    fine: { offset: 0, startedAt: 0 },
+  },
   hits: [],
   pointer: { x: -1, y: -1 },
 };
@@ -59,6 +63,9 @@ if (!context) throw new Error("This browser does not support the 2D canvas game.
 
 let marbleAnimationFrame = 0;
 let marbleLastFrameTime = 0;
+let dialAnimationFrame = 0;
+let audioContext;
+let audioResumePromise = null;
 
 const palette = {
   ink: "#171915",
@@ -72,6 +79,77 @@ const palette = {
   green: "#b8cf9e",
   orange: "#d7a07d",
 };
+
+function unlockAudio() {
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) return Promise.resolve(false);
+  if (!audioContext) {
+    try {
+      audioContext = new AudioContextConstructor();
+    } catch (error) {
+      console.warn("Sound effects could not be initialized.", error);
+      return Promise.resolve(false);
+    }
+  }
+  if (audioContext.state === "running") return Promise.resolve(true);
+  if (!audioResumePromise) {
+    audioResumePromise = audioContext.resume()
+      .then(() => audioContext.state === "running")
+      .catch((error) => {
+        console.warn("Sound effects could not be enabled.", error);
+        return false;
+      })
+      .finally(() => {
+        audioResumePromise = null;
+      });
+  }
+  return audioResumePromise;
+}
+
+function playTone(frequency, startTime, duration, waveform, volume, endFrequency = frequency) {
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), startTime + duration);
+  envelope.gain.setValueAtTime(0.0001, startTime);
+  envelope.gain.exponentialRampToValueAtTime(volume, startTime + 0.008);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(envelope);
+  envelope.connect(audioContext.destination);
+  oscillator.addEventListener("ended", () => {
+    oscillator.disconnect();
+    envelope.disconnect();
+  }, { once: true });
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration + 0.01);
+}
+
+function playSound(effect) {
+  if (!audioContext) return;
+  if (audioContext.state !== "running") {
+    void unlockAudio().then((ready) => {
+      if (ready) playSound(effect);
+    });
+    return;
+  }
+
+  const now = audioContext.currentTime + 0.005;
+  const notes = {
+    "dial-fine": [[680, 0, 0.04, "triangle", 0.025, 510]],
+    "dial-coarse": [[340, 0, 0.06, "square", 0.018, 250]],
+    calibrate: [[523, 0, 0.1, "sine", 0.035], [784, 0.09, 0.14, "sine", 0.03]],
+    reward: [[880, 0, 0.08, "triangle", 0.035], [1175, 0.07, 0.11, "triangle", 0.03]],
+    "thread-hit": [[180, 0, 0.12, "sawtooth", 0.04, 75]],
+    miss: [[240, 0, 0.09, "triangle", 0.025, 150]],
+    victory: [[523, 0, 0.16, "sine", 0.035], [659, 0.12, 0.16, "sine", 0.035], [784, 0.24, 0.2, "sine", 0.04], [1047, 0.39, 0.3, "sine", 0.035]],
+    defeat: [[392, 0, 0.16, "triangle", 0.035, 330], [294, 0.13, 0.18, "triangle", 0.035, 247], [196, 0.29, 0.26, "triangle", 0.035, 147]],
+  }[effect];
+  if (!notes) return;
+  notes.forEach(([frequency, offset, duration, waveform, volume, endFrequency]) =>
+    playTone(frequency, now + offset, duration, waveform, volume, endFrequency)
+  );
+}
 
 function roundedRect(x, y, width, height, radius = 4) {
   const r = Math.min(radius, width / 2, height / 2);
@@ -198,8 +276,55 @@ function completedCount() {
   return Math.min(state.round + (state.bridgeArrived ? 1 : 0), strands.length);
 }
 
+function dialTurn(reading, scale) {
+  return (Math.round(reading * scale) % 10) * 36;
+}
+
+function dialAngleDifference(previous, next) {
+  return ((next - previous + 540) % 360) - 180;
+}
+
+function dialOffset(animation, timestamp) {
+  const progress = Math.max(0, Math.min(1, (timestamp - animation.startedAt) / 140));
+  const remaining = 1 - progress;
+  return animation.offset * remaining * remaining * remaining;
+}
+
+function animateDialFrame(timestamp) {
+  const coarseActive = timestamp - state.dialAnimation.coarse.startedAt < 140;
+  const fineActive = timestamp - state.dialAnimation.fine.startedAt < 140;
+  draw();
+  if (coarseActive || fineActive) {
+    dialAnimationFrame = requestAnimationFrame(animateDialFrame);
+    return;
+  }
+  state.dialAnimation.coarse.offset = 0;
+  state.dialAnimation.fine.offset = 0;
+  dialAnimationFrame = 0;
+}
+
+function animateDialTurn(previousReading, nextReading) {
+  const now = performance.now();
+  [
+    ["coarse", 10],
+    ["fine", 100],
+  ].forEach(([dial, scale]) => {
+    const difference = dialAngleDifference(dialTurn(previousReading, scale), dialTurn(nextReading, scale));
+    if (!difference) return;
+    const animation = state.dialAnimation[dial];
+    const previousOffset = animation.startedAt
+      ? dialOffset(animation, now)
+      : 0;
+    animation.offset = previousOffset - difference;
+    animation.startedAt = now;
+  });
+  if (!dialAnimationFrame) dialAnimationFrame = requestAnimationFrame(animateDialFrame);
+}
+
 function updateReading(value) {
+  const previousReading = state.reading;
   state.reading = Math.max(0, Math.min(5, Math.round(value * 100) / 100));
+  if (state.reading !== previousReading) animateDialTurn(previousReading, state.reading);
   draw();
 }
 
@@ -247,6 +372,7 @@ function advanceMarbles(elapsedSeconds) {
       }
       state.feedbackType = "success";
       announce(state.feedback);
+      if (state.victory) playSound("victory");
       return;
     }
 
@@ -301,6 +427,7 @@ function advanceMarbles(elapsedSeconds) {
           marble.velocity = -direction * Math.max(Math.abs(marble.velocity), 0.15);
           marble.warpThreadHitMask |= hitMask;
           state.warpThreadHits += 1;
+          playSound("thread-hit");
           if (state.warpThreadHits >= warpThreadStrikeLimit) {
             state.failed = true;
             state.failedByWarp = true;
@@ -309,6 +436,7 @@ function advanceMarbles(elapsedSeconds) {
             state.feedbackType = "miss";
             state.lastWarpCollisionTime = state.warpThreadTime;
             announce(state.feedback);
+            playSound("defeat");
             return;
           }
           state.feedback = `Warp-thread strike ${state.warpThreadHits}/${warpThreadStrikeLimit}; marble knocked backward.`;
@@ -376,13 +504,17 @@ function startMarbleAnimation() {
   }
 }
 
-function adjust(amount) {
+function adjust(amount, playDialEffect = true) {
   if (state.locked || state.failed || state.movesLeft <= 0) return;
   state.movesUsed += 1;
   state.movesLeft -= 1;
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
+  const previousReading = state.reading;
   updateReading(state.reading + amount);
+  if (playDialEffect && state.reading !== previousReading) {
+    playSound(Math.abs(amount) >= 0.05 ? "dial-coarse" : "dial-fine");
+  }
 
   const target = currentCalibrationTarget();
   if (isExactMeasurement(state.reading, target) && !state.exactRewarded) {
@@ -392,6 +524,7 @@ function adjust(amount) {
     state.feedback = "Exact match! 5 moves refunded.";
     state.feedbackType = "success";
     announce(state.feedback);
+    playSound("reward");
     draw();
     return;
   }
@@ -407,6 +540,7 @@ function adjust(amount) {
     state.feedback = "DEFEAT! No moves remain. Retry this bridge to try again.";
     state.feedbackType = "miss";
     announce(state.feedback);
+    playSound("defeat");
     draw();
     return;
   }
@@ -416,6 +550,7 @@ function adjust(amount) {
 }
 
 function adjustToLimit(limit) {
+  const initialReading = state.reading;
   const difference = Math.round(limit * 100) - Math.round(state.reading * 100);
   const direction = Math.sign(difference);
   const coarseSteps = Math.floor(Math.abs(difference) / 10);
@@ -423,12 +558,13 @@ function adjustToLimit(limit) {
 
   for (let step = 0; step < coarseSteps; step += 1) {
     if (state.locked || state.failed || state.movesLeft <= 0) return;
-    adjust(direction * 0.1);
+    adjust(direction * 0.1, false);
   }
   for (let step = 0; step < fineSteps; step += 1) {
     if (state.locked || state.failed || state.movesLeft <= 0) return;
-    adjust(direction * 0.01);
+    adjust(direction * 0.01, false);
   }
+  if (state.reading !== initialReading) playSound("dial-coarse");
 }
 
 function resetGame() {
@@ -529,6 +665,7 @@ function checkReading() {
   const target = currentCalibrationTarget();
   const difference = Math.abs(state.reading - target);
   if (difference <= tolerance) {
+    playSound("calibrate");
     const earned = difference < 0.005 ? 100 : difference < 0.015 ? 80 : 60;
     state.streak += 1;
     state.score += earned + Math.min((state.streak - 1) * 10, 40);
@@ -542,6 +679,7 @@ function checkReading() {
         state.failedByWarp = false;
         state.streak = 0;
         state.feedback = "DEFEAT! No moves remain for the second gap. Retry the finale from gap one.";
+        playSound("defeat");
       }
       announce(state.feedback);
       draw();
@@ -566,6 +704,7 @@ function checkReading() {
     }
   } else {
     state.streak = 0;
+    playSound("miss");
     state.feedback = state.reading < target
       ? "Bridge gap is too narrow. Widen it to match the required measurement."
       : "Bridge gap is too wide. Narrow it to match the required measurement.";
@@ -1210,6 +1349,24 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibra
     marbles.forEach((marble, index) => {
       const color = marbleColors[index % marbleColors.length];
       const marbleX = start + marble.position * span;
+      context.beginPath();
+      context.ellipse(marbleX, marbleTrackY + radius * 0.8, radius * 0.8, radius * 0.28, 0, 0, Math.PI * 2);
+      context.fillStyle = "rgba(12, 14, 12, 0.45)";
+      context.fill();
+      if (isMarbleRunActive() && Math.abs(marble.velocity) > 0.02) {
+        const trailDirection = Math.sign(marble.velocity);
+        context.save();
+        context.globalAlpha = 0.32;
+        line(
+          marbleX - trailDirection * radius * 2.2,
+          marbleTrackY,
+          marbleX - trailDirection * radius * 0.8,
+          marbleTrackY,
+          color,
+          1.2
+        );
+        context.restore();
+      }
       const gradient = context.createRadialGradient(
         marbleX - radius * 0.35,
         marbleTrackY - radius * 0.4,
@@ -1285,6 +1442,9 @@ function drawInstrument(x, y, width, height, mobile, compact) {
 
   const coarseTurn = (Math.round(state.reading * 10) % 10) * 36;
   const fineTurn = (Math.round(state.reading * 100) % 10) * 36;
+  const dialTime = performance.now();
+  const animatedCoarseTurn = coarseTurn + dialOffset(state.dialAnimation.coarse, dialTime);
+  const animatedFineTurn = fineTurn + dialOffset(state.dialAnimation.fine, dialTime);
   const controlsEnabled = !state.locked && !state.failed;
   const dialHitHeight = bodyHeight + 8;
   const dialHitY = bodyY - 4;
@@ -1296,8 +1456,8 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   }
   const coarseHovered = controlsEnabled && (pointerOverHit("dial-coarse-down") || pointerOverHit("dial-coarse-up"));
   const fineHovered = controlsEnabled && (pointerOverHit("dial-fine-down") || pointerOverHit("dial-fine-up"));
-  drawScrewThimble(thimbleXLeft, bodyY, thimbleWidth, bodyHeight, coarseTurn, false, coarseHovered);
-  drawScrewThimble(thimbleXRight, bodyY, thimbleWidth, bodyHeight, fineTurn, true, fineHovered);
+  drawScrewThimble(thimbleXLeft, bodyY, thimbleWidth, bodyHeight, animatedCoarseTurn, false, coarseHovered);
+  drawScrewThimble(thimbleXRight, bodyY, thimbleWidth, bodyHeight, animatedFineTurn, true, fineHovered);
 
   const nodeGradient = context.createLinearGradient(0, bodyY, 0, bodyY + bodyHeight);
   nodeGradient.addColorStop(0, "#dbdcd1");
@@ -1852,7 +2012,10 @@ canvas.addEventListener("pointerdown", (event) => {
   const y = event.clientY - bounds.top;
   canvas.focus();
   const hit = state.hits.find((item) => x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + item.height);
-  if (hit) runAction(hit.id);
+  if (hit) {
+    void unlockAudio();
+    runAction(hit.id);
+  }
 });
 
 canvas.addEventListener("pointermove", (event) => {
@@ -1874,6 +2037,7 @@ canvas.addEventListener("pointerleave", () => {
 });
 
 window.addEventListener("keydown", (event) => {
+  void unlockAudio();
   if (state.screen === "title") {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
