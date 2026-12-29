@@ -6,9 +6,6 @@ const announcement = document.querySelector("#announcement");
 const strands = [
   { name: "Moonlit silver", color: "#b9d1c9", target: 2.37, rune: "✦" },
   { name: "Dragonfire silk", color: "#e98662", target: 1.84, rune: "☼" },
-  { name: "Glimmering gold", color: "#e4c875", target: 3.16, rune: "✧" },
-  { name: "Deepwood moss", color: "#89a879", target: 2.62, rune: "❋" },
-  { name: "Twilight violet", color: "#ad91cf", target: 1.48, rune: "☾" },
 ];
 const levelTwoTargets = [1.84, 3.28];
 const tolerance = 0.02;
@@ -17,8 +14,8 @@ const marbleDestination = 0.90;
 const marbleObstaclePositions = [0.70, 0.78, 0.94];
 const warpThreadStrikeLimit = 3;
 const movingWarpThreads = [
-  { center: 0.39, amplitude: 0.16, speed: 1.25, phase: 0, color: "#e98662" },
-  { center: 0.67, amplitude: 0.11, speed: 1.05, phase: 2.2, color: "#ad91cf" },
+  { center: 0.67, amplitude: 0.05, speed: 1.9, phase: 4.55, color: "#e98662" },
+  { center: 0.90, amplitude: 0.06, speed: 1.35, phase: 0.45, color: "#ad91cf" },
 ];
 const state = {
   screen: "title",
@@ -31,10 +28,13 @@ const state = {
   movesLeft: moveBudget,
   movesUsed: 0,
   score: 0,
+  roundScoreStart: 0,
+  levelTwoRewardedTargets: [false, false],
   streak: 0,
   locked: false,
   failed: false,
   failedByWarp: false,
+  awaitingLaunch: false,
   warpThreadHits: 0,
   bridgeArrived: false,
   victory: false,
@@ -191,7 +191,7 @@ function isBridgeCalibrated() {
 }
 
 function isMarbleRunActive() {
-  return isBridgeCalibrated() && !state.bridgeArrived && !state.victory && !state.failed;
+  return isBridgeCalibrated() && !state.awaitingLaunch && !state.bridgeArrived && !state.victory && !state.failed;
 }
 
 function completedCount() {
@@ -305,7 +305,7 @@ function advanceMarbles(elapsedSeconds) {
             state.failed = true;
             state.failedByWarp = true;
             state.streak = 0;
-            state.feedback = "DEFEAT! Three tangled warp-thread strikes stopped the bridge.";
+            state.feedback = "DEFEAT! Three tangled warp-thread strikes stopped the finale.";
             state.feedbackType = "miss";
             state.lastWarpCollisionTime = state.warpThreadTime;
             announce(state.feedback);
@@ -348,18 +348,20 @@ function advanceMarbles(elapsedSeconds) {
 }
 
 function animateCalibratedBridge(timestamp) {
-  if (!isMarbleRunActive()) {
+  if (!isMarbleRunActive() && !state.awaitingLaunch) {
     marbleAnimationFrame = 0;
     marbleLastFrameTime = 0;
     return;
   }
   if (timestamp - marbleLastFrameTime >= 1000 / 30) {
     const elapsed = marbleLastFrameTime ? timestamp - marbleLastFrameTime : 1000 / 30;
-    advanceMarbles(Math.min(elapsed / 1000, 0.05));
+    const elapsedSeconds = Math.min(elapsed / 1000, 0.05);
+    if (state.awaitingLaunch) state.warpThreadTime += elapsedSeconds;
+    else advanceMarbles(elapsedSeconds);
     marbleLastFrameTime = timestamp;
     draw();
   }
-  if (isMarbleRunActive()) {
+  if (isMarbleRunActive() || state.awaitingLaunch) {
     marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
   } else {
     marbleAnimationFrame = 0;
@@ -368,7 +370,7 @@ function animateCalibratedBridge(timestamp) {
 }
 
 function startMarbleAnimation() {
-  if (isMarbleRunActive() && !marbleAnimationFrame) {
+  if ((isMarbleRunActive() || state.awaitingLaunch) && !marbleAnimationFrame) {
     marbleLastFrameTime = 0;
     marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
   }
@@ -385,6 +387,7 @@ function adjust(amount) {
   const target = currentCalibrationTarget();
   if (isExactMeasurement(state.reading, target) && !state.exactRewarded) {
     state.exactRewarded = true;
+    if (isTwoStepCalibrationLevel()) state.levelTwoRewardedTargets[state.calibrationStep] = true;
     state.movesLeft += 5;
     state.feedback = "Exact match! 5 moves refunded.";
     state.feedbackType = "success";
@@ -420,10 +423,13 @@ function resetGame() {
   state.movesLeft = moveBudget;
   state.movesUsed = 0;
   state.score = 0;
+  state.roundScoreStart = 0;
+  state.levelTwoRewardedTargets = [false, false];
   state.streak = 0;
   state.locked = false;
   state.failed = false;
   state.failedByWarp = false;
+  state.awaitingLaunch = false;
   state.bridgeArrived = false;
   state.victory = false;
   state.exactRewarded = false;
@@ -435,18 +441,28 @@ function resetGame() {
 }
 
 function retryBridge() {
+  const retryingFinale = isTwoStepCalibrationLevel();
   state.reading = 0;
   state.movesLeft = moveBudget;
   state.movesUsed = 0;
   state.failed = false;
   state.failedByWarp = false;
+  state.awaitingLaunch = false;
   state.bridgeArrived = false;
   state.victory = false;
   state.locked = false;
+  if (retryingFinale) {
+    state.calibrationStep = 0;
+    state.score = state.roundScoreStart;
+    state.streak = 0;
+    state.exactRewarded = state.levelTwoRewardedTargets[0];
+  }
   resetMarbles();
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
-  announce(`Bridge retry. ${moveBudget} moves available. Required gap ${currentCalibrationTarget().toFixed(2)} millimeters.`);
+  announce(retryingFinale
+    ? `Finale retry. ${moveBudget} shared moves available. Start with ${currentCalibrationTarget().toFixed(2)} millimeters.`
+    : `Bridge retry. ${moveBudget} moves available. Required gap ${currentCalibrationTarget().toFixed(2)} millimeters.`);
   draw();
 }
 
@@ -459,11 +475,20 @@ function checkReading() {
     resetGame();
     return;
   }
+  if (state.awaitingLaunch) {
+    state.awaitingLaunch = false;
+    state.feedback = "Marbles released! Watch them weave through the moving warp.";
+    state.feedbackType = "success";
+    announce(state.feedback);
+    draw();
+    return;
+  }
   if (state.locked) {
     if (!state.bridgeArrived) return;
     if (state.round >= strands.length - 1) resetGame();
     else {
       state.round += 1;
+      state.roundScoreStart = state.score;
       state.calibrationStep = 0;
       state.reading = 0;
       state.movesLeft = moveBudget;
@@ -471,6 +496,7 @@ function checkReading() {
       state.locked = false;
       state.failed = false;
       state.failedByWarp = false;
+      state.awaitingLaunch = false;
       state.bridgeArrived = false;
       state.victory = false;
       state.exactRewarded = false;
@@ -492,12 +518,15 @@ function checkReading() {
     state.score += earned + Math.min((state.streak - 1) * 10, 40);
     if (isTwoStepCalibrationLevel() && state.calibrationStep === 0) {
       state.calibrationStep = 1;
-      state.reading = 0;
-      state.movesLeft = moveBudget;
-      state.movesUsed = 0;
-      state.exactRewarded = false;
-      state.feedback = `First gap calibrated. Set the second gap to ${levelTwoTargets[1].toFixed(2)} mm.`;
-      state.feedbackType = "success";
+      state.exactRewarded = state.levelTwoRewardedTargets[1];
+      state.feedback = `First gap calibrated. Adjust from ${state.reading.toFixed(2)} mm to ${levelTwoTargets[1].toFixed(2)} mm; ${state.movesLeft} shared moves remain.`;
+      state.feedbackType = state.movesLeft > 0 ? "success" : "miss";
+      if (state.movesLeft <= 0) {
+        state.failed = true;
+        state.failedByWarp = false;
+        state.streak = 0;
+        state.feedback = "DEFEAT! No moves remain for the second gap. Retry the finale from gap one.";
+      }
       announce(state.feedback);
       draw();
       return;
@@ -507,8 +536,11 @@ function checkReading() {
     state.bridgeArrived = false;
     state.victory = false;
     resetMarbles();
+    state.awaitingLaunch = isTwoStepCalibrationLevel();
     if (state.round === strands.length - 1) {
-      state.feedback = `Bridge calibration complete! You gathered ${state.score} stars. The loft is aglow.`;
+      state.feedback = state.awaitingLaunch
+        ? "Finale set! Watch the moving warp; press Enter when the gap is clear."
+        : `Bridge calibration complete! You gathered ${state.score} stars. The loft is aglow.`;
       state.feedbackType = "success";
     } else {
       state.feedback = difference < 0.005
@@ -906,7 +938,7 @@ function drawTitleScreen(width, height, mobile, compact) {
 
   const footerY = stacked ? buttonY + 3 * buttonH + 2 * gap + (compact ? 18 : 28) : buttonY + buttonH + 41;
   text("✦", width / 2 - 105, footerY, 10, "#c8ac6e", { align: "center" });
-  text("FIVE STRANDS · ONE CELESTIAL TAPESTRY", width / 2, footerY, 7, "#888477", { font: "mono", align: "center", letterSpacing: 1 });
+  text("TWO BRIDGES · ONE CELESTIAL TAPESTRY", width / 2, footerY, 7, "#888477", { font: "mono", align: "center", letterSpacing: 1 });
   text("✦", width / 2 + 105, footerY, 10, "#c8ac6e", { align: "center" });
 }
 
@@ -922,8 +954,8 @@ function drawInstructions(width, height, mobile, compact) {
 
   const items = [
     ["01", "Match the bridge gap within ± 0.02 mm."],
-    ["02", "40 moves each; exact reading refunds five moves once."],
-    ["03", "Level 2: two gaps; 3 thread hits fail the bridge."],
+    ["02", "One shared 40-move pool; exact hits refund five."],
+    ["03", "Time the launch; 3 thread strikes fail the finale."],
   ];
   const firstY = y + (compact ? 132 : 145);
   const step = compact ? 43 : 54;
@@ -1323,12 +1355,16 @@ function drawInstrument(x, y, width, height, mobile, compact) {
     ? "RETRY BRIDGE"
     : state.victory
       ? "WEAVE AGAIN"
-      : state.locked && !state.bridgeArrived
-        ? "MARBLE IN TRANSIT"
-        : state.locked ? "NEXT STRAND" : isTwoStepCalibrationLevel()
-          ? `CALIBRATE GAP ${state.calibrationStep + 1}/2`
-          : "CALIBRATE BRIDGE";
-  const actionEnabled = !state.locked || state.failed || state.bridgeArrived || state.victory;
+      : state.awaitingLaunch
+        ? "RELEASE MARBLES"
+        : state.locked && !state.bridgeArrived
+          ? "MARBLE IN TRANSIT"
+          : state.locked
+            ? "NEXT STRAND"
+            : isTwoStepCalibrationLevel()
+              ? `CALIBRATE GAP ${state.calibrationStep + 1}/2`
+              : "CALIBRATE BRIDGE";
+  const actionEnabled = !state.locked || state.failed || state.bridgeArrived || state.victory || state.awaitingLaunch;
   if (actionEnabled) addHit("check", x + 14, actionY, width - 28, actionH);
   drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true, !actionEnabled);
   const feedbackY = tiny ? actionY - 4 : y + height - (small ? 7 : 10);
@@ -1348,7 +1384,7 @@ function drawLevelTwoSidebar(x, y, width, height, compact) {
   const secondComplete = state.locked || state.bridgeArrived || state.victory;
   const completed = [firstComplete, secondComplete];
 
-  text("LEVEL 2 · DOUBLE WEAVE", innerX, y + 20, compact ? 7 : 8, "#c3b187", { font: "mono", letterSpacing: 0.6 });
+  text("LEVEL 2 FINALE · DOUBLE WEAVE", innerX, y + 20, compact ? 7 : 8, "#c3b187", { font: "mono", letterSpacing: 0.6 });
   text("Two calibration gaps", innerX, y + 41, compact ? 14 : 17, "#eee5d5", { font: "serif", weight: 500 });
   box(innerX, listY, innerWidth, listHeight, "#292922", "#49463a", 3);
 
@@ -1366,8 +1402,8 @@ function drawLevelTwoSidebar(x, y, width, height, compact) {
   });
 
   const noteY = listY + listHeight + 17;
-  text("Calibrate both gaps to release marbles.", innerX, noteY, compact ? 6 : 8, "#c9bea5");
-  text(`THREAD STRIKES ${state.warpThreadHits}/${warpThreadStrikeLimit} · 3 FAIL THE BRIDGE`, innerX, noteY + (compact ? 12 : 15), compact ? 6 : 8, "#c9bea5");
+  text("One 40-move pool; the gap carries over.", innerX, noteY, compact ? 6 : 8, "#c9bea5");
+  text(`Strikes ${state.warpThreadHits}/3; press Enter when threads clear.`, innerX, noteY + (compact ? 12 : 15), compact ? 6 : 8, "#c9bea5");
   const strand = currentStrand();
   const detailY = noteY + (compact ? 34 : 43);
   circle(innerX + 4, detailY - 2, 4, strand.color, "#ffffff44");
@@ -1425,7 +1461,7 @@ function drawSidebar(x, y, width, height) {
   const statsY = targetY + targetH + 65;
   text("STARS GATHERED", innerX, statsY, 7, "#888477", { font: "mono", letterSpacing: 0.5 });
   text(String(state.score).padStart(3, "0"), innerX, statsY + 23, 16, "#d8c68f", { font: "mono" });
-  text("/ 740", innerX + 45, statsY + 22, 8, "#837e70", { font: "mono" });
+  text("/ 330", innerX + 45, statsY + 22, 8, "#837e70", { font: "mono" });
   star(x + width - 67, statsY + 14, 5, 2, 4, palette.gold);
   text(String(state.streak), x + width - 54, statsY + 18, 14, "#d5bb78", { font: "mono" });
   text("STREAK", x + width - 55, statsY + 31, 6, "#858174", { font: "mono", letterSpacing: 0.5 });
@@ -1548,15 +1584,15 @@ function drawMobileOrder(x, y, width, height, compact) {
   box(x, y, width, height, "#22231e", "#414137", 4);
   if (isTwoStepCalibrationLevel()) {
     if (compact) {
-      text("LEVEL 2 · DUAL CALIBRATION", x + 11, y + 14, 6, "#c3b187", { font: "mono", letterSpacing: 0.5 });
+      text("LEVEL 2 FINALE · DUAL CALIBRATION", x + 11, y + 14, 6, "#c3b187", { font: "mono", letterSpacing: 0.5 });
       text(`${levelTwoTargets[0].toFixed(2)} mm  →  ${levelTwoTargets[1].toFixed(2)} mm`, x + 11, y + 30, 10, "#e6d39c", { font: "mono" });
-      text(`${state.calibrationStep + 1}/2 · HITS ${state.warpThreadHits}/3 · release after both`, x + 11, y + 46, 6, "#bcb39d", { font: "mono" });
+      text(`40 SHARED · HITS ${state.warpThreadHits}/3 · ENTER WHEN CLEAR`, x + 11, y + 46, 6, "#bcb39d", { font: "mono" });
     } else {
-      text("LEVEL 2 · DOUBLE-WEAVE COMMISSION", x + 12, y + 17, 7, "#c3b187", { font: "mono", letterSpacing: 0.6 });
+      text("LEVEL 2 FINALE · DOUBLE-WEAVE COMMISSION", x + 12, y + 17, 7, "#c3b187", { font: "mono", letterSpacing: 0.6 });
       text(`${levelTwoTargets[0].toFixed(2)} mm  →  ${levelTwoTargets[1].toFixed(2)} mm`, x + 12, y + 39, 15, "#e6d39c", { font: "mono" });
       text(`CALIBRATION ${state.calibrationStep + 1} OF 2 · ± 0.02 mm EACH`, x + 12, y + 58, 7, "#bcb39d", { font: "mono" });
-      text("Both gaps must be set before the marbles roll to the goal.", x + 12, y + 79, 8, "#898577");
-      text(`THREAD STRIKES ${state.warpThreadHits}/3 · 3 FAIL THE BRIDGE`, x + 12, y + 96, 7, "#d6b189", { font: "mono" });
+      text("One shared 40-move pool; the gap carries over.", x + 12, y + 79, 8, "#898577");
+      text(`THREAD STRIKES ${state.warpThreadHits}/3 · ENTER WHEN CLEAR`, x + 12, y + 96, 7, "#d6b189", { font: "mono" });
       text(`✦ ${state.score} STARS`, x + width - 12, y + 17, 7, "#d8c68f", { font: "mono", align: "right" });
     }
     return;
@@ -1602,6 +1638,7 @@ function gameStatus() {
   if (state.failed) return "DEFEAT";
   if (state.victory) return "VICTORY";
   if (state.bridgeArrived) return "ARRIVED";
+  if (state.awaitingLaunch) return "RELEASE";
   if (state.locked) return "CROSSING";
   if (isExactMeasurement(state.reading, currentCalibrationTarget())) return "EXACT";
   if (state.feedbackType === "miss") return "OFF TARGET";
@@ -1622,7 +1659,7 @@ function drawGameHud(x, y, width, height, mobile) {
       : status === "CROSSING" || status === "MEASURING" ? palette.gold : status === "EXACT" ? palette.green : "#a4bd88";
 
   if (mobile) {
-    text(`LEVEL ${level} / 05`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
+    text(`LEVEL ${level} / 0${strands.length}`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
     text(`MOVES LEFT ${movesLeft} · USED ${moves}`, x + width - 12, y + 16, 8, "#c2b9a6", { font: "mono", align: "right" });
     text(`BRIDGE ${target} mm`, x + 12, y + height - 8, 9, "#dfca8b", { font: "mono" });
     if (isTwoStepCalibrationLevel()) {
@@ -1635,7 +1672,7 @@ function drawGameHud(x, y, width, height, mobile) {
   }
 
   const baseline = y + height / 2 + 3;
-  text(`LEVEL ${level} / 05`, x + 20, baseline, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.4 });
+  text(`LEVEL ${level} / 0${strands.length}`, x + 20, baseline, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.4 });
   text(`MOVES LEFT ${movesLeft} · USED ${moves}`, x + 245, baseline, 8, "#c2b9a6", { font: "mono" });
   text(isTwoStepCalibrationLevel() ? `CAL ${state.calibrationStep + 1}/2 · BRIDGE ${target} mm` : `BRIDGE ${target} mm`, x + width * 0.61, baseline, 8, "#dfca8b", { font: "mono" });
   text("STATUS", x + width - 185, baseline, 6, "#a4a08f", { font: "mono" });
@@ -1653,10 +1690,12 @@ function drawOutcomeBanner(width, height) {
   const accent = victory ? palette.gold : palette.orange;
   const outcomeMessage = victory
     ? "The final marble reached the destination."
-    : state.failedByWarp ? "Three moving warp-thread strikes tangled the bridge." : "The move budget ran out.";
+    : state.failedByWarp ? "Three moving warp-thread strikes ended the finale." : "The move budget ran out.";
   const outcomeDetail = victory
     ? `${strands.length} bridges woven · ${state.score} stars`
-    : state.failedByWarp ? "Retry this calibration; the thread strikes will reset." : "Retry the same bridge to restore 40 moves.";
+    : state.failedByWarp
+      ? isTwoStepCalibrationLevel() ? "Retry from gap 1; strikes and shared moves reset." : "Retry this calibration; the thread strikes will reset."
+      : isTwoStepCalibrationLevel() ? "Retry the finale from gap 1 with 40 shared moves." : "Retry the same bridge to restore 40 moves.";
   box(x, y, panelWidth, panelHeight, "rgba(23, 24, 20, 0.96)", victory ? "#a9915d" : "#8d6350", 6);
   star(x + 25, y + 29, 7, 3, 5, accent);
   text(victory ? "VICTORY" : "DEFEAT", width / 2, y + 38, 22, accent, { font: "serif", weight: 600, align: "center" });
@@ -1678,7 +1717,7 @@ function draw() {
     ? "Loom and Micrometer title screen. Play, instructions, or restart."
     : state.screen === "instructions"
       ? "Loom and Micrometer instructions. Calibrate the bridge gap within 0.02 millimeters of the target."
-      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${state.movesLeft} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentCalibrationTarget().toFixed(2)} millimeters. ${state.round > 0 ? `Warp-thread strikes ${state.warpThreadHits} of ${warpThreadStrikeLimit}. ` : ""}${state.failedByWarp ? "Failure: three moving warp-thread strikes. " : ""}${isTwoStepCalibrationLevel() ? `Calibration ${state.calibrationStep + 1} of 2; target gaps ${levelTwoTargets[0].toFixed(2)} and ${levelTwoTargets[1].toFixed(2)} millimeters. ` : ""}${isIntroTutorial() ? `Tutorial: ${introTutorialHint()} ` : ""}Status ${gameStatus()}.`;
+      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${state.movesLeft} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentCalibrationTarget().toFixed(2)} millimeters. ${state.round > 0 ? `Warp-thread strikes ${state.warpThreadHits} of ${warpThreadStrikeLimit}. ` : ""}${state.awaitingLaunch ? "Moving threads animate; press Enter when clear to release marbles. " : ""}${state.failedByWarp ? "Failure: three moving warp-thread strikes. " : ""}${isTwoStepCalibrationLevel() ? `Finale calibration ${state.calibrationStep + 1} of 2; target gaps ${levelTwoTargets[0].toFixed(2)} and ${levelTwoTargets[1].toFixed(2)} millimeters share one move budget. ` : ""}${isIntroTutorial() ? `Tutorial: ${introTutorialHint()} ` : ""}Status ${gameStatus()}.`;
   if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);
