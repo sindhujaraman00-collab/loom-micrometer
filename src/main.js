@@ -12,7 +12,8 @@ const strands = [
 ];
 const tolerance = 0.02;
 const moveBudget = 40;
-const marbleObstaclePositions = [0.74, 0.82, 0.90];
+const marbleDestination = 0.90;
+const marbleObstaclePositions = [0.70, 0.78, 0.94];
 const state = {
   screen: "title",
   width: 0,
@@ -26,6 +27,8 @@ const state = {
   streak: 0,
   locked: false,
   failed: false,
+  bridgeArrived: false,
+  victory: false,
   exactRewarded: false,
   marbles: [
     { position: 0.11, velocity: 0.25, rotation: 0 },
@@ -167,8 +170,12 @@ function isBridgeCalibrated() {
     Math.abs(state.reading - currentStrand().target) <= tolerance;
 }
 
+function isMarbleRunActive() {
+  return isBridgeCalibrated() && !state.bridgeArrived && !state.victory;
+}
+
 function completedCount() {
-  return Math.min(state.round + (state.locked ? 1 : 0), strands.length);
+  return Math.min(state.round + (state.bridgeArrived ? 1 : 0), strands.length);
 }
 
 function updateReading(value) {
@@ -197,6 +204,20 @@ function advanceMarbles(elapsedSeconds) {
   for (const marble of state.marbles) {
     const previousPosition = marble.position;
     marble.position += marble.velocity * elapsedSeconds;
+
+    if (marble.velocity > 0 && previousPosition < marbleDestination && marble.position >= marbleDestination) {
+      marble.position = marbleDestination;
+      state.bridgeArrived = true;
+      if (state.round === strands.length - 1) {
+        state.victory = true;
+        state.feedback = `VICTORY! The final marble reached the destination. ${state.score} stars gathered.`;
+      } else {
+        state.feedback = `Bridge ${state.round + 1} complete! The marble reached its destination.`;
+      }
+      state.feedbackType = "success";
+      announce(state.feedback);
+      return;
+    }
 
     if (marble.position < radius) {
       marble.position = radius;
@@ -252,7 +273,7 @@ function advanceMarbles(elapsedSeconds) {
 }
 
 function animateCalibratedBridge(timestamp) {
-  if (!isBridgeCalibrated()) {
+  if (!isMarbleRunActive()) {
     marbleAnimationFrame = 0;
     marbleLastFrameTime = 0;
     return;
@@ -263,11 +284,16 @@ function animateCalibratedBridge(timestamp) {
     marbleLastFrameTime = timestamp;
     draw();
   }
-  marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
+  if (isMarbleRunActive()) {
+    marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
+  } else {
+    marbleAnimationFrame = 0;
+    marbleLastFrameTime = 0;
+  }
 }
 
 function startMarbleAnimation() {
-  if (isBridgeCalibrated() && !marbleAnimationFrame) {
+  if (isMarbleRunActive() && !marbleAnimationFrame) {
     marbleLastFrameTime = 0;
     marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
   }
@@ -299,7 +325,7 @@ function adjust(amount) {
     }
     state.failed = true;
     state.streak = 0;
-    state.feedback = "No moves remain. Retry this bridge to start again.";
+    state.feedback = "DEFEAT! No moves remain. Retry this bridge to try again.";
     state.feedbackType = "miss";
     announce(state.feedback);
     draw();
@@ -320,6 +346,8 @@ function resetGame() {
   state.streak = 0;
   state.locked = false;
   state.failed = false;
+  state.bridgeArrived = false;
+  state.victory = false;
   state.exactRewarded = false;
   resetMarbles();
   state.feedback = "Adjust the bridge gap to the required measurement.";
@@ -333,6 +361,8 @@ function retryBridge() {
   state.movesLeft = moveBudget;
   state.movesUsed = 0;
   state.failed = false;
+  state.bridgeArrived = false;
+  state.victory = false;
   resetMarbles();
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
@@ -345,7 +375,12 @@ function checkReading() {
     retryBridge();
     return;
   }
+  if (state.victory) {
+    resetGame();
+    return;
+  }
   if (state.locked) {
+    if (!state.bridgeArrived) return;
     if (state.round >= strands.length - 1) resetGame();
     else {
       state.round += 1;
@@ -354,6 +389,8 @@ function checkReading() {
       state.movesUsed = 0;
       state.locked = false;
       state.failed = false;
+      state.bridgeArrived = false;
+      state.victory = false;
       state.exactRewarded = false;
       resetMarbles();
       state.feedback = "Adjust the bridge gap to the required measurement.";
@@ -371,6 +408,8 @@ function checkReading() {
     state.streak += 1;
     state.score += earned + Math.min((state.streak - 1) * 10, 40);
     state.locked = true;
+    state.bridgeArrived = false;
+    state.victory = false;
     resetMarbles();
     if (state.round === strands.length - 1) {
       state.feedback = `Bridge calibration complete! You gathered ${state.score} stars. The loft is aglow.`;
@@ -750,9 +789,9 @@ function drawInstructions(width, height, mobile, compact) {
   line(x + 28, y + 101, x + cardWidth - 28, y + 101, "#484337");
 
   const items = [
-    ["01", "Match the bridge marker to the target on the 0–5 mm scale."],
-    ["02", "40 moves per bridge; an exact displayed match refunds five once."],
-    ["03", "Calibrate within ± 0.02 mm to weave all five strands."],
+    ["01", "Match the bridge gap within ± 0.02 mm."],
+    ["02", "40 moves each; exact reading refunds five moves once."],
+    ["03", "Guide a marble to the goal on all five bridges."],
   ];
   const firstY = y + (compact ? 132 : 145);
   const step = compact ? 43 : 54;
@@ -936,8 +975,14 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibra
   context.strokeStyle = "#24251f";
   context.lineWidth = 1;
   context.stroke();
+  const marbleTrackY = trackY - 9;
+  const goalX = start + marbleDestination * span;
+  const goalColor = state.bridgeArrived ? palette.green : palette.gold;
+  line(goalX - 6, marbleTrackY - 4, goalX - 6, marbleTrackY + 4, goalColor);
+  line(goalX + 6, marbleTrackY - 4, goalX + 6, marbleTrackY + 4, goalColor);
+  line(goalX - 6, marbleTrackY - 4, goalX + 6, marbleTrackY - 4, goalColor);
+  star(goalX, marbleTrackY - 7, 3, 1.4, 4, goalColor);
   if (calibrated) {
-    const marbleTrackY = trackY - 9;
     const marbleColors = ["#c8a9e7", "#92cec3", "#f0d184"];
     const radius = compact ? 2.5 : 3.5;
     const obstacleHalfWidth = 4;
@@ -1103,11 +1148,14 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   const actionH = tiny ? 18 : small ? 24 : 31;
   const actionLabel = state.failed
     ? "RETRY BRIDGE"
-    : state.locked && state.round === strands.length - 1
+    : state.victory
       ? "WEAVE AGAIN"
-      : state.locked ? "NEXT STRAND" : "CALIBRATE BRIDGE";
-  addHit("check", x + 14, actionY, width - 28, actionH);
-  drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true);
+      : state.locked && !state.bridgeArrived
+        ? "MARBLE IN TRANSIT"
+        : state.locked ? "NEXT STRAND" : "CALIBRATE BRIDGE";
+  const actionEnabled = !state.locked || state.failed || state.bridgeArrived || state.victory;
+  if (actionEnabled) addHit("check", x + 14, actionY, width - 28, actionH);
+  drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true, !actionEnabled);
   const feedbackY = tiny ? actionY - 4 : y + height - (small ? 7 : 10);
   const feedbackColor = state.feedbackType === "success" ? palette.green : state.feedbackType === "miss" ? palette.orange : "#979285";
   text(state.feedback, x + width / 2, feedbackY, tiny ? 7 : small ? 7 : 8, feedbackColor, { align: "center" });
@@ -1230,9 +1278,10 @@ function drawMobileOrder(x, y, width, height, compact) {
 }
 
 function gameStatus() {
-  if (state.failed) return "RETRY";
-  if (state.locked && state.round === strands.length - 1) return "COMPLETE";
-  if (state.locked) return "CALIBRATED";
+  if (state.failed) return "DEFEAT";
+  if (state.victory) return "VICTORY";
+  if (state.bridgeArrived) return "ARRIVED";
+  if (state.locked) return "CROSSING";
   if (isExactMeasurement(state.reading, currentStrand().target)) return "EXACT";
   if (state.feedbackType === "miss") return "OFF TARGET";
   if (state.movesUsed > 0) return "MEASURING";
@@ -1245,9 +1294,11 @@ function drawGameHud(x, y, width, height, mobile) {
   const movesLeft = String(state.movesLeft).padStart(2, "0");
   const target = currentStrand().target.toFixed(2);
   const status = gameStatus();
-  const statusColor = status === "COMPLETE" || status === "CALIBRATED"
+  const statusColor = status === "VICTORY" || status === "ARRIVED"
     ? palette.green
-    : status === "RETRY" || status === "OFF TARGET" ? palette.orange : status === "EXACT" ? palette.green : status === "MEASURING" ? palette.gold : "#a4bd88";
+    : status === "DEFEAT" || status === "OFF TARGET"
+      ? palette.orange
+      : status === "CROSSING" || status === "MEASURING" ? palette.gold : status === "EXACT" ? palette.green : "#a4bd88";
 
   if (mobile) {
     text(`LEVEL ${level} / 05`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
@@ -1266,6 +1317,36 @@ function drawGameHud(x, y, width, height, mobile) {
   text("STATUS", x + width - 185, baseline, 6, "#a4a08f", { font: "mono" });
   circle(x + width - 126, baseline - 3, 3, statusColor);
   text(status, x + width - 20, baseline, 8, statusColor, { font: "mono", align: "right" });
+}
+
+function drawOutcomeBanner(width, height) {
+  if (!state.failed && !state.victory) return;
+  const victory = state.victory;
+  const panelWidth = Math.min(420, width - 36);
+  const panelHeight = 118;
+  const x = (width - panelWidth) / 2;
+  const y = Math.max(16, Math.min(height - panelHeight - 16, (height - panelHeight) / 2));
+  const accent = victory ? palette.gold : palette.orange;
+  box(x, y, panelWidth, panelHeight, "rgba(23, 24, 20, 0.96)", victory ? "#a9915d" : "#8d6350", 6);
+  star(x + 25, y + 29, 7, 3, 5, accent);
+  text(victory ? "VICTORY" : "DEFEAT", width / 2, y + 38, 22, accent, { font: "serif", weight: 600, align: "center" });
+  line(x + 20, y + 53, x + panelWidth - 20, y + 53, "#464338");
+  text(
+    victory ? "The final marble reached the destination." : "The move budget ran out.",
+    width / 2,
+    y + 75,
+    8,
+    palette.paper,
+    { align: "center" }
+  );
+  text(
+    victory ? `${strands.length} bridges woven · ${state.score} stars` : "Retry the same bridge to restore 40 moves.",
+    width / 2,
+    y + 94,
+    7,
+    "#aaa38f",
+    { font: "mono", align: "center" }
+  );
 }
 
 function draw() {
@@ -1337,6 +1418,7 @@ function draw() {
   }
 
   if (!compact) text("✦  TAKE YOUR TIME. THE THREAD KNOWS THE WAY.  ✦", width / 2, height - (mobile ? 6 : 18), 7, "#777366", { font: "mono", align: "center", letterSpacing: 0.75 });
+  drawOutcomeBanner(width, height);
 }
 
 function resize() {
@@ -1356,7 +1438,7 @@ function runAction(id) {
     state.feedbackType = "quiet";
     announce("The loom is ready. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
     draw();
-    if (isBridgeCalibrated()) startMarbleAnimation();
+    if (isMarbleRunActive()) startMarbleAnimation();
     return;
   }
   if (id === "instructions") {

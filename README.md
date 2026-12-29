@@ -18,6 +18,8 @@ The instrument readout separates the coarse and fine dial values and shows their
 
 After a successful calibration, three enchanted marbles roll along the bridge. They bounce off the bridge ends, three visible bumpers, and one another; collisions are visual only and do not affect calibration or moves.
 
+A marble must reach the visible goal on each calibrated bridge before advancing. Reach all five goals to win. Running out of moves displays defeat; retry the same bridge to restore its 40-move budget.
+
 Mouse: click the left/right half of the coarse screw-thimble for `−/+ 0.10 mm`; click the left/right half of the fine thimble for `−/+ 0.01 mm`.
 
 Keyboard: on the title screen, Enter plays, I opens instructions, and R restarts. During play, left/right arrows make fine adjustments; hold Shift for coarse adjustments. Press Enter to calibrate the bridge or continue, Escape to return to the title, or R to restart.
