@@ -1213,10 +1213,16 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true, !actionEnabled);
   const feedbackY = tiny ? actionY - 4 : y + height - (small ? 7 : 10);
   const feedbackColor = state.feedbackType === "success" ? palette.green : state.feedbackType === "miss" ? palette.orange : "#979285";
-  text(state.feedback, x + width / 2, feedbackY, tiny ? 7 : small ? 7 : 8, feedbackColor, { align: "center" });
+  const feedback = isIntroTutorial() && small ? introTutorialHint() : state.feedback;
+  text(feedback, x + width / 2, feedbackY, tiny ? 7 : small ? 7 : 8, feedbackColor, { align: "center" });
 }
 
 function drawSidebar(x, y, width, height) {
+  if (isIntroTutorial()) {
+    drawIntroTutorialSidebar(x, y, width, height, false);
+    return;
+  }
+
   const innerX = x + 19;
   const innerWidth = width - 38;
   const strand = currentStrand();
@@ -1271,6 +1277,11 @@ function drawSidebar(x, y, width, height) {
 }
 
 function drawCompactSidebar(x, y, width, height) {
+  if (isIntroTutorial()) {
+    drawIntroTutorialSidebar(x, y, width, height, true);
+    return;
+  }
+
   const innerX = x + 15;
   const innerW = width - 30;
   const strand = currentStrand();
@@ -1290,6 +1301,69 @@ function drawCompactSidebar(x, y, width, height) {
   box(innerX, progressY, innerW, 3, "#3a3b32", null, 2);
   if (completedCount() > 0) box(innerX, progressY, innerW * completedCount() / strands.length, 3, "#c3ad72", null, 2);
   text(`${completedCount()} / ${strands.length} STRANDS WOVEN`, innerX, progressY + 13, 6, "#888477", { font: "mono" });
+}
+
+function isIntroTutorial() {
+  return state.screen === "game" && state.round === 0;
+}
+
+function introTutorialStage() {
+  if (state.bridgeArrived || state.victory) return 3;
+  if (state.locked || Math.abs(state.reading - currentStrand().target) <= tolerance) return 2;
+  return state.movesUsed > 0 ? 1 : 0;
+}
+
+function introTutorialHint() {
+  if (state.failed) return "Retry, then turn coarse with Shift and fine with arrows.";
+  if (state.bridgeArrived) return "Marble arrived! Press Enter to continue to Level 2.";
+  if (state.locked) return "Marbles roll automatically; wait for one to reach the goal.";
+  if (Math.abs(state.reading - currentStrand().target) <= tolerance) {
+    return "Gap matched! Press CALIBRATE BRIDGE or Enter to release marbles.";
+  }
+  if (state.movesUsed > 0) return "Match target ±0.02 mm; Shift + arrows make coarse turns.";
+  return "Click dial halves or use ←/→; Shift + arrows make coarse turns.";
+}
+
+function drawIntroTutorialSidebar(x, y, width, height, compact) {
+  const gutter = compact ? 15 : 19;
+  const innerX = x + gutter;
+  const innerWidth = width - gutter * 2;
+  const targetY = y + 50;
+  const targetHeight = compact ? 70 : 96;
+  const lessonY = targetY + targetHeight + 8;
+  const lessonHeight = Math.min(y + height - lessonY - 8, compact ? 142 : 190);
+  const strand = currentStrand();
+
+  text("LEVEL 1 · FIRST THREAD", innerX, y + 20, compact ? 7 : 8, "#c3b187", { font: "mono", letterSpacing: 0.7 });
+  text("Your weaving lesson", innerX, y + 41, compact ? 14 : 17, "#eee5d5", { font: "serif", weight: 500 });
+
+  box(innerX, targetY, innerWidth, targetHeight, "#292922", "#49463a", 3);
+  text("TARGET BRIDGE GAP", innerX + 10, targetY + 16, 6, "#b3a47e", { font: "mono", letterSpacing: 0.5 });
+  text(strand.target.toFixed(2), innerX + 10, targetY + (compact ? 45 : 54), compact ? 24 : 29, "#e6d39c", { font: "mono" });
+  text("mm", innerX + (compact ? 77 : 91), targetY + (compact ? 44 : 53), 7, "#bcb39d", { font: "mono" });
+  text("Match within ± 0.02 mm", innerX + 10, targetY + targetHeight - 8, 6, "#bcb39d", { font: "mono" });
+
+  if (lessonHeight < 72) return;
+  box(innerX, lessonY, innerWidth, lessonHeight, "#252620", "#3b3b32", 3);
+  text("THREE QUICK STEPS", innerX + 10, lessonY + 15, 6, "#c3b187", { font: "mono", letterSpacing: 0.6 });
+
+  const stage = introTutorialStage();
+  const steps = [
+    ["TURN", "Click dial halves or use arrows; Shift is coarse."],
+    ["MATCH", "Bring the bridge gap to the target measurement."],
+    ["WEAVE", "Press Calibrate / Enter; marbles roll to the goal."],
+  ];
+  const rowHeight = (lessonHeight - 24) / steps.length;
+  steps.forEach(([label, detail], index) => {
+    const rowY = lessonY + 25 + index * rowHeight;
+    const complete = index < stage;
+    const active = index === stage;
+    const markerColor = complete ? palette.green : active ? palette.gold : "#555449";
+    circle(innerX + 13, rowY + 5, 6, active ? "#373326" : "#292a24", markerColor);
+    text(complete ? "✓" : String(index + 1), innerX + 13, rowY + 7, 5, markerColor, { font: "mono", align: "center", weight: 700 });
+    text(label, innerX + 25, rowY + 5, 6, active ? palette.gold : "#d0c8b7", { font: "mono", letterSpacing: 0.5 });
+    text(detail, innerX + 25, rowY + 16, 6, active ? "#e1dac9" : "#999486");
+  });
 }
 
 function drawMobileOrder(x, y, width, height, compact) {
@@ -1417,7 +1491,7 @@ function draw() {
     ? "Loom and Micrometer title screen. Play, instructions, or restart."
     : state.screen === "instructions"
       ? "Loom and Micrometer instructions. Calibrate the bridge gap within 0.02 millimeters of the target."
-      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${state.movesLeft} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
+      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${state.movesLeft} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. ${isIntroTutorial() ? `Tutorial: ${introTutorialHint()} ` : ""}Status ${gameStatus()}.`;
   if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);
