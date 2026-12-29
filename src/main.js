@@ -11,6 +11,7 @@ const strands = [
   { name: "Twilight violet", color: "#ad91cf", target: 1.48, rune: "☾" },
 ];
 const tolerance = 0.02;
+const moveBudget = 40;
 const state = {
   screen: "title",
   width: 0,
@@ -22,6 +23,7 @@ const state = {
   score: 0,
   streak: 0,
   locked: false,
+  failed: false,
   marbleProgress: 0,
   feedback: "Adjust the bridge gap to the required measurement.",
   feedbackType: "quiet",
@@ -180,12 +182,29 @@ function startMarbleAnimation() {
 }
 
 function adjust(amount) {
-  if (!state.locked) {
-    state.movesUsed += 1;
-    updateReading(state.reading + amount);
-    const measurements = measurementParts();
-    announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Required ${currentStrand().target.toFixed(2)} millimeters.`);
+  if (state.locked || state.failed || state.movesUsed >= moveBudget) return;
+  state.movesUsed += 1;
+  state.feedback = "Adjust the bridge gap to the required measurement.";
+  state.feedbackType = "quiet";
+  updateReading(state.reading + amount);
+
+  const strand = currentStrand();
+  if (state.movesUsed >= moveBudget) {
+    if (Math.abs(state.reading - strand.target) <= tolerance) {
+      checkReading();
+      return;
+    }
+    state.failed = true;
+    state.streak = 0;
+    state.feedback = "No moves remain. Retry this bridge to start again.";
+    state.feedbackType = "miss";
+    announce(state.feedback);
+    draw();
+    return;
   }
+
+  const measurements = measurementParts();
+  announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Required ${strand.target.toFixed(2)} millimeters.`);
 }
 
 function resetGame() {
@@ -196,6 +215,7 @@ function resetGame() {
   state.score = 0;
   state.streak = 0;
   state.locked = false;
+  state.failed = false;
   state.marbleProgress = 0;
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
@@ -203,7 +223,21 @@ function resetGame() {
   draw();
 }
 
+function retryBridge() {
+  state.reading = 0;
+  state.movesUsed = 0;
+  state.failed = false;
+  state.feedback = "Adjust the bridge gap to the required measurement.";
+  state.feedbackType = "quiet";
+  announce(`Bridge retry. ${moveBudget} moves available. Required gap ${currentStrand().target.toFixed(2)} millimeters.`);
+  draw();
+}
+
 function checkReading() {
+  if (state.failed) {
+    retryBridge();
+    return;
+  }
   if (state.locked) {
     if (state.round >= strands.length - 1) resetGame();
     else {
@@ -211,6 +245,7 @@ function checkReading() {
       state.reading = 0;
       state.movesUsed = 0;
       state.locked = false;
+      state.failed = false;
       state.marbleProgress = 0;
       state.feedback = "Adjust the bridge gap to the required measurement.";
       state.feedbackType = "quiet";
@@ -261,18 +296,18 @@ function pointerOverHit(id) {
   );
 }
 
-function drawButton(label, detail, x, y, width, height, id, emphasis = false) {
+function drawButton(label, detail, x, y, width, height, id, emphasis = false, disabled = false) {
   const hit = state.hits.find((item) => item.id === id);
   const hovered = hit && state.pointer.x >= x && state.pointer.x <= x + width && state.pointer.y >= y && state.pointer.y <= y + height;
-  const fill = emphasis
+  const fill = disabled ? "#252620" : emphasis
     ? (hovered ? "#8c754b" : "#72603e")
     : (hovered ? "#34342b" : "#292a24");
-  box(x, y, width, height, fill, emphasis ? "#a9915d" : "#4a4a40", 3);
+  box(x, y, width, height, fill, disabled ? "#39392f" : emphasis ? "#a9915d" : "#4a4a40", 3);
   if (detail) {
-    text(label, x + width / 2, y + height / 2 - 1, 16, palette.paper, { font: "sans", weight: 500, align: "center" });
-    text(detail, x + width / 2, y + height - 7, 8, "#aaa38f", { font: "mono", align: "center" });
+    text(label, x + width / 2, y + height / 2 - 1, 16, disabled ? "#77766b" : palette.paper, { font: "sans", weight: 500, align: "center" });
+    text(detail, x + width / 2, y + height - 7, 8, disabled ? "#68675e" : "#aaa38f", { font: "mono", align: "center" });
   } else {
-    text(label, x + width / 2, y + height / 2 + 3, 10, "#eee3cb", { font: "mono", align: "center", letterSpacing: 1 });
+    text(label, x + width / 2, y + height / 2 + 3, 10, disabled ? "#77766b" : "#eee3cb", { font: "mono", align: "center", letterSpacing: 1 });
   }
 }
 
@@ -607,7 +642,7 @@ function drawInstructions(width, height, mobile, compact) {
 
   const items = [
     ["01", "Match the bridge marker to the target on the 0–5 mm scale."],
-    ["02", "Moves are unlimited; the HUD counts adjustments."],
+    ["02", "You have 40 moves per bridge; retry if you run out."],
     ["03", "Calibrate within ± 0.02 mm to weave all five strands."],
   ];
   const firstY = y + (compact ? 132 : 145);
@@ -871,14 +906,17 @@ function drawInstrument(x, y, width, height, mobile, compact) {
 
   const coarseTurn = (Math.round(state.reading * 10) % 10) * 36;
   const fineTurn = (Math.round(state.reading * 100) % 10) * 36;
+  const controlsEnabled = !state.locked && !state.failed;
   const dialHitHeight = bodyHeight + 8;
   const dialHitY = bodyY - 4;
-  addHit("dial-coarse-down", thimbleXLeft, dialHitY, thimbleWidth / 2, dialHitHeight);
-  addHit("dial-coarse-up", thimbleXLeft + thimbleWidth / 2, dialHitY, thimbleWidth / 2, dialHitHeight);
-  addHit("dial-fine-down", thimbleXRight, dialHitY, thimbleWidth / 2, dialHitHeight);
-  addHit("dial-fine-up", thimbleXRight + thimbleWidth / 2, dialHitY, thimbleWidth / 2, dialHitHeight);
-  const coarseHovered = pointerOverHit("dial-coarse-down") || pointerOverHit("dial-coarse-up");
-  const fineHovered = pointerOverHit("dial-fine-down") || pointerOverHit("dial-fine-up");
+  if (controlsEnabled) {
+    addHit("dial-coarse-down", thimbleXLeft, dialHitY, thimbleWidth / 2, dialHitHeight);
+    addHit("dial-coarse-up", thimbleXLeft + thimbleWidth / 2, dialHitY, thimbleWidth / 2, dialHitHeight);
+    addHit("dial-fine-down", thimbleXRight, dialHitY, thimbleWidth / 2, dialHitHeight);
+    addHit("dial-fine-up", thimbleXRight + thimbleWidth / 2, dialHitY, thimbleWidth / 2, dialHitHeight);
+  }
+  const coarseHovered = controlsEnabled && (pointerOverHit("dial-coarse-down") || pointerOverHit("dial-coarse-up"));
+  const fineHovered = controlsEnabled && (pointerOverHit("dial-fine-down") || pointerOverHit("dial-fine-up"));
   drawScrewThimble(thimbleXLeft, bodyY, thimbleWidth, bodyHeight, coarseTurn, false, coarseHovered);
   drawScrewThimble(thimbleXRight, bodyY, thimbleWidth, bodyHeight, fineTurn, true, fineHovered);
 
@@ -937,16 +975,18 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   controls.forEach(([id, label, detail], index) => {
     const bx = centers[index] - buttonWidth / 2;
     const by = controlsY;
-    addHit(id, bx, by, buttonWidth, controlH);
-    drawButton(label, detail, bx, by, buttonWidth, controlH, id);
+    if (controlsEnabled) addHit(id, bx, by, buttonWidth, controlH);
+    drawButton(label, detail, bx, by, buttonWidth, controlH, id, false, !controlsEnabled);
   });
   if (!small && !tiny) text("FINE ← / → · COARSE SHIFT + ← / →", controlsCenterX, controlsY + controlH / 2 + 3, 6, "#a19a87", { font: "mono", align: "center", letterSpacing: 0.2 });
 
   const actionY = y + height - (tiny ? 22 : small ? 36 : 45);
   const actionH = tiny ? 18 : small ? 24 : 31;
-  const actionLabel = state.locked && state.round === strands.length - 1
-    ? "WEAVE AGAIN"
-    : state.locked ? "NEXT STRAND" : "CALIBRATE BRIDGE";
+  const actionLabel = state.failed
+    ? "RETRY BRIDGE"
+    : state.locked && state.round === strands.length - 1
+      ? "WEAVE AGAIN"
+      : state.locked ? "NEXT STRAND" : "CALIBRATE BRIDGE";
   addHit("check", x + 14, actionY, width - 28, actionH);
   drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true);
   const feedbackY = tiny ? actionY - 4 : y + height - (small ? 7 : 10);
@@ -1071,9 +1111,10 @@ function drawMobileOrder(x, y, width, height, compact) {
 }
 
 function gameStatus() {
+  if (state.failed) return "RETRY";
   if (state.locked && state.round === strands.length - 1) return "COMPLETE";
   if (state.locked) return "CALIBRATED";
-  if (state.feedbackType === "miss") return "RETRY";
+  if (state.feedbackType === "miss") return "OFF TARGET";
   if (state.movesUsed > 0) return "MEASURING";
   return "READY";
 }
@@ -1081,15 +1122,16 @@ function gameStatus() {
 function drawGameHud(x, y, width, height, mobile) {
   const level = String(state.round + 1).padStart(2, "0");
   const moves = String(state.movesUsed).padStart(2, "0");
+  const movesLeft = String(Math.max(0, moveBudget - state.movesUsed)).padStart(2, "0");
   const target = currentStrand().target.toFixed(2);
   const status = gameStatus();
   const statusColor = status === "COMPLETE" || status === "CALIBRATED"
     ? palette.green
-    : status === "RETRY" ? palette.orange : status === "MEASURING" ? palette.gold : "#a4bd88";
+    : status === "RETRY" || status === "OFF TARGET" ? palette.orange : status === "MEASURING" ? palette.gold : "#a4bd88";
 
   if (mobile) {
     text(`LEVEL ${level} / 05`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
-    text(`MOVES LEFT ∞ · USED ${moves}`, x + width - 12, y + 16, 8, "#c2b9a6", { font: "mono", align: "right" });
+    text(`MOVES LEFT ${movesLeft} · USED ${moves}`, x + width - 12, y + 16, 8, "#c2b9a6", { font: "mono", align: "right" });
     text(`BRIDGE ${target} mm`, x + 12, y + height - 8, 9, "#dfca8b", { font: "mono" });
     text("STATUS", x + width - 145, y + height - 8, 6, "#a4a08f", { font: "mono" });
     circle(x + width - 100, y + height - 11, 3, statusColor);
@@ -1099,7 +1141,7 @@ function drawGameHud(x, y, width, height, mobile) {
 
   const baseline = y + height / 2 + 3;
   text(`LEVEL ${level} / 05`, x + 20, baseline, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.4 });
-  text(`MOVES LEFT ∞ · USED ${moves}`, x + 245, baseline, 8, "#c2b9a6", { font: "mono" });
+  text(`MOVES LEFT ${movesLeft} · USED ${moves}`, x + 245, baseline, 8, "#c2b9a6", { font: "mono" });
   text(`BRIDGE ${target} mm`, x + width * 0.61, baseline, 8, "#dfca8b", { font: "mono" });
   text("STATUS", x + width - 185, baseline, 6, "#a4a08f", { font: "mono" });
   circle(x + width - 126, baseline - 3, 3, statusColor);
@@ -1119,7 +1161,7 @@ function draw() {
     ? "Loom and Micrometer title screen. Play, instructions, or restart."
     : state.screen === "instructions"
       ? "Loom and Micrometer instructions. Calibrate the bridge gap within 0.02 millimeters of the target."
-      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Moves remaining unlimited; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
+      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${Math.max(0, moveBudget - state.movesUsed)} of ${moveBudget} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
   if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);
