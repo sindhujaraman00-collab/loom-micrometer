@@ -10,6 +10,8 @@ A single-screen 2D HTML canvas game about measuring enchanted yarn in a fantasy 
 4. Use the on-canvas `± 0.10 mm` and `± 0.01 mm` controls to match the requested thread thickness, then choose **Check the thread**.
 5. Weave all five strands to finish the celestial tapestry. Each strand must be within `± 0.02 mm`.
 
+The in-game HUD shows the current level, target measurement, game status, and unlimited moves remaining, with the number of adjustments used on the current strand.
+
 Keyboard: on the title screen, Enter plays, I opens instructions, and R restarts. During play, left/right arrows make fine adjustments; hold Shift for coarse adjustments. Press Enter to check the thread or continue, Escape to return to the title, or R to restart.
 
 Build the production version with `npm run build`.

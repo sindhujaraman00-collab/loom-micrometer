@@ -10,7 +10,6 @@ const strands = [
   { name: "Deepwood moss", color: "#89a879", target: 2.62, rune: "❋" },
   { name: "Twilight violet", color: "#ad91cf", target: 1.48, rune: "☾" },
 ];
-const roman = ["I", "II", "III", "IV", "V"];
 const tolerance = 0.02;
 const state = {
   screen: "title",
@@ -19,6 +18,7 @@ const state = {
   pixelRatio: 1,
   round: 0,
   reading: 0,
+  movesUsed: 0,
   score: 0,
   streak: 0,
   locked: false,
@@ -152,6 +152,7 @@ function announce(message) {
 
 function adjust(amount) {
   if (!state.locked) {
+    state.movesUsed += 1;
     updateReading(state.reading + amount);
     announce(`Reading ${state.reading.toFixed(2)} millimeters. Target ${currentStrand().target.toFixed(2)} millimeters.`);
   }
@@ -162,6 +163,7 @@ function resetGame() {
   state.screen = "game";
   state.round = 0;
   state.reading = 0;
+  state.movesUsed = 0;
   state.score = 0;
   state.streak = 0;
   state.locked = false;
@@ -177,6 +179,7 @@ function checkReading() {
     else {
       state.round += 1;
       state.reading = 0;
+      state.movesUsed = 0;
       state.locked = false;
       state.feedback = "Set the micrometer to the requested thickness.";
       state.feedbackType = "quiet";
@@ -560,9 +563,9 @@ function drawInstructions(width, height, mobile, compact) {
   line(x + 28, y + 101, x + cardWidth - 28, y + 101, "#484337");
 
   const items = [
-    ["01", "Find the target thickness on the commission."],
-    ["02", "Set your reading within ± 0.02 mm of the target."],
-    ["03", "Check the thread and weave all five strands."],
+    ["01", "Measure the target thickness shown in the HUD."],
+    ["02", "Moves are unlimited; the HUD counts adjustments."],
+    ["03", "Match within ± 0.02 mm and weave all five strands."],
   ];
   const firstY = y + (compact ? 132 : 145);
   const step = compact ? 43 : 54;
@@ -874,6 +877,40 @@ function drawMobileOrder(x, y, width, height, compact) {
   text(`${completedCount()} / ${strands.length} STRANDS`, progressX + progressWidth, progressY + 12, 6, "#888477", { font: "mono", align: "right" });
 }
 
+function gameStatus() {
+  if (state.locked && state.round === strands.length - 1) return "COMPLETE";
+  if (state.locked) return "WOVEN";
+  if (state.feedbackType === "miss") return "RETRY";
+  if (state.movesUsed > 0) return "MEASURING";
+  return "READY";
+}
+
+function drawGameHud(x, y, width, height, mobile) {
+  const level = String(state.round + 1).padStart(2, "0");
+  const moves = String(state.movesUsed).padStart(2, "0");
+  const target = currentStrand().target.toFixed(2);
+  const status = gameStatus();
+  const statusColor = status === "COMPLETE" || status === "WOVEN"
+    ? palette.green
+    : status === "RETRY" ? palette.orange : status === "MEASURING" ? palette.gold : "#a4bd88";
+
+  if (mobile) {
+    text(`LEVEL ${level} / 05`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
+    text(`MOVES LEFT ∞ · USED ${moves}`, x + width - 12, y + 16, 8, "#c2b9a6", { font: "mono", align: "right" });
+    text(`TARGET ${target} mm`, x + 12, y + height - 8, 9, "#dfca8b", { font: "mono" });
+    circle(x + width - 69, y + height - 11, 3, statusColor);
+    text(`STATUS ${status}`, x + width - 12, y + height - 8, 8, statusColor, { font: "mono", align: "right" });
+    return;
+  }
+
+  const baseline = y + height / 2 + 3;
+  text(`LEVEL ${level} / 05`, x + 20, baseline, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.4 });
+  text(`MOVES LEFT ∞ · USED ${moves}`, x + 245, baseline, 8, "#c2b9a6", { font: "mono" });
+  text(`TARGET ${target} mm`, x + width * 0.61, baseline, 8, "#dfca8b", { font: "mono" });
+  circle(x + width - 112, baseline - 3, 3, statusColor);
+  text(`STATUS ${status}`, x + width - 20, baseline, 8, statusColor, { font: "mono", align: "right" });
+}
+
 function draw() {
   const { width, height, pixelRatio } = state;
   if (!width || !height) return;
@@ -882,6 +919,12 @@ function draw() {
   const mobile = width < 800;
   const compact = height < 600;
   state.hits = [];
+  const accessibleLabel = state.screen === "title"
+    ? "Loom and Micrometer title screen. Play, instructions, or restart."
+    : state.screen === "instructions"
+      ? "Loom and Micrometer instructions. Adjust the micrometer within 0.02 millimeters of the target."
+      : `Level ${state.round + 1} of ${strands.length}. Moves remaining unlimited; ${state.movesUsed} used. Target ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
+  if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);
     drawTitleScreen(width, height, mobile, compact);
@@ -903,15 +946,10 @@ function draw() {
     : compact ? Math.max(180, height - panelY - 12) : Math.min(620, height - panelY - 56);
   box(panelX, panelY, panelWidth, panelHeight, "#1e1f1b", "#49483d", 5);
 
-  const topBarHeight = compact ? 31 : mobile ? 34 : 44;
+  const topBarHeight = compact ? (mobile ? 42 : 36) : mobile ? 48 : 46;
   const divider = mobile ? 0 : Math.round(panelWidth * 0.715);
   line(panelX, panelY + topBarHeight, panelX + panelWidth, panelY + topBarHeight, "#393a32");
-  const orderName = state.locked && state.round === strands.length - 1
-    ? "COMMISSION COMPLETE · THE STARWEAVER"
-    : `ORDER ${roman[state.round]} · THE STARWEAVER`;
-  star(panelX + (mobile ? 18 : 22), panelY + topBarHeight / 2, 5, 2, 4, palette.gold);
-  text(orderName, panelX + (mobile ? 31 : 36), panelY + topBarHeight / 2 + 3, mobile ? 7 : 8, "#b7ad98", { font: "mono", letterSpacing: 0.55 });
-  text(`STRAND ${String(Math.min(state.round + 1, strands.length)).padStart(2, "0")}  /  ${String(strands.length).padStart(2, "0")}`, panelX + panelWidth - (mobile ? 12 : 18), panelY + topBarHeight / 2 + 3, mobile ? 7 : 8, "#b7ad98", { font: "mono", align: "right", letterSpacing: 0.4 });
+  drawGameHud(panelX, panelY, panelWidth, topBarHeight, mobile);
 
   if (mobile) {
     const inset = 10;
@@ -1057,10 +1095,10 @@ canvas.addEventListener("keydown", (event) => {
     adjust(event.shiftKey ? -0.1 : -0.01);
   } else if (event.key === "Home") {
     event.preventDefault();
-    updateReading(0);
+    adjust(-state.reading);
   } else if (event.key === "End") {
     event.preventDefault();
-    updateReading(5);
+    adjust(5 - state.reading);
   } else if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     checkReading();
