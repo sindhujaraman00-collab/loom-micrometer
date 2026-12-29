@@ -12,6 +12,7 @@ const strands = [
 ];
 const tolerance = 0.02;
 const moveBudget = 40;
+const marbleObstaclePositions = [0.74, 0.82, 0.90];
 const state = {
   screen: "title",
   width: 0,
@@ -26,7 +27,13 @@ const state = {
   locked: false,
   failed: false,
   exactRewarded: false,
-  marbleProgress: 0,
+  marbles: [
+    { position: 0.11, velocity: 0.25, rotation: 0 },
+    { position: 0.19, velocity: -0.12, rotation: 1.5 },
+    { position: 0.84, velocity: 0.10, rotation: 3 },
+  ],
+  marbleRadiusRatio: 0,
+  obstacleHalfWidthRatio: 0,
   feedback: "Adjust the bridge gap to the required measurement.",
   feedbackType: "quiet",
   hits: [],
@@ -174,6 +181,76 @@ function announce(message) {
   requestAnimationFrame(() => { announcement.textContent = message; });
 }
 
+function resetMarbles() {
+  state.marbles = [
+    { position: 0.11, velocity: 0.25, rotation: 0 },
+    { position: 0.19, velocity: -0.12, rotation: 1.5 },
+    { position: 0.84, velocity: 0.10, rotation: 3 },
+  ];
+}
+
+function advanceMarbles(elapsedSeconds) {
+  const radius = state.marbleRadiusRatio;
+  if (!radius) return;
+  const obstacleReach = radius + state.obstacleHalfWidthRatio;
+
+  for (const marble of state.marbles) {
+    const previousPosition = marble.position;
+    marble.position += marble.velocity * elapsedSeconds;
+
+    if (marble.position < radius) {
+      marble.position = radius;
+      marble.velocity = Math.abs(marble.velocity);
+    } else if (marble.position > 1 - radius) {
+      marble.position = 1 - radius;
+      marble.velocity = -Math.abs(marble.velocity);
+    }
+
+    for (const obstacle of marbleObstaclePositions) {
+      const nearEdge = obstacle - obstacleReach;
+      const farEdge = obstacle + obstacleReach;
+      if (marble.velocity > 0 && previousPosition <= nearEdge && marble.position >= nearEdge) {
+        marble.position = nearEdge;
+        marble.velocity = -Math.abs(marble.velocity);
+        break;
+      }
+      if (marble.velocity < 0 && previousPosition >= farEdge && marble.position <= farEdge) {
+        marble.position = farEdge;
+        marble.velocity = Math.abs(marble.velocity);
+        break;
+      }
+      if (marble.position > nearEdge && marble.position < farEdge) {
+        marble.position = marble.velocity > 0 ? nearEdge : farEdge;
+        marble.velocity *= -1;
+        break;
+      }
+    }
+
+    marble.rotation += (marble.velocity * elapsedSeconds) / radius;
+  }
+
+  for (let first = 0; first < state.marbles.length; first += 1) {
+    for (let second = first + 1; second < state.marbles.length; second += 1) {
+      const firstMarble = state.marbles[first];
+      const secondMarble = state.marbles[second];
+      const left = firstMarble.position <= secondMarble.position ? firstMarble : secondMarble;
+      const right = left === firstMarble ? secondMarble : firstMarble;
+      const distance = right.position - left.position;
+      const minimumDistance = radius * 2;
+      if (distance < minimumDistance) {
+        const overlap = minimumDistance - distance;
+        left.position -= overlap / 2;
+        right.position += overlap / 2;
+        if (left.velocity > right.velocity) {
+          const velocity = left.velocity;
+          left.velocity = right.velocity;
+          right.velocity = velocity;
+        }
+      }
+    }
+  }
+}
+
 function animateCalibratedBridge(timestamp) {
   if (!isBridgeCalibrated()) {
     marbleAnimationFrame = 0;
@@ -182,7 +259,7 @@ function animateCalibratedBridge(timestamp) {
   }
   if (timestamp - marbleLastFrameTime >= 1000 / 30) {
     const elapsed = marbleLastFrameTime ? timestamp - marbleLastFrameTime : 1000 / 30;
-    state.marbleProgress = (state.marbleProgress + elapsed * 0.00017) % 1;
+    advanceMarbles(Math.min(elapsed / 1000, 0.05));
     marbleLastFrameTime = timestamp;
     draw();
   }
@@ -191,6 +268,7 @@ function animateCalibratedBridge(timestamp) {
 
 function startMarbleAnimation() {
   if (isBridgeCalibrated() && !marbleAnimationFrame) {
+    marbleLastFrameTime = 0;
     marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
   }
 }
@@ -243,7 +321,7 @@ function resetGame() {
   state.locked = false;
   state.failed = false;
   state.exactRewarded = false;
-  state.marbleProgress = 0;
+  resetMarbles();
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
   announce("New calibration. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
@@ -255,6 +333,7 @@ function retryBridge() {
   state.movesLeft = moveBudget;
   state.movesUsed = 0;
   state.failed = false;
+  resetMarbles();
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
   announce(`Bridge retry. ${moveBudget} moves available. Required gap ${currentStrand().target.toFixed(2)} millimeters.`);
@@ -276,7 +355,7 @@ function checkReading() {
       state.locked = false;
       state.failed = false;
       state.exactRewarded = false;
-      state.marbleProgress = 0;
+      resetMarbles();
       state.feedback = "Adjust the bridge gap to the required measurement.";
       state.feedbackType = "quiet";
       announce("Next bridge calibration: " + currentStrand().target.toFixed(2) + " millimeters.");
@@ -292,7 +371,7 @@ function checkReading() {
     state.streak += 1;
     state.score += earned + Math.min((state.streak - 1) * 10, 40);
     state.locked = true;
-    state.marbleProgress = 0;
+    resetMarbles();
     if (state.round === strands.length - 1) {
       state.feedback = `Bridge calibration complete! You gathered ${state.score} stars. The loft is aglow.`;
       state.feedbackType = "success";
@@ -825,7 +904,7 @@ function drawShuttle(x, y, width, height, threadColor) {
   circle(x, y, Math.max(1.5, height * 0.12), "#f0d998");
 }
 
-function drawBridgeScale(x, y, width, reading, target, compact, marbleProgress, calibrated) {
+function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibrated) {
   const start = x + 24;
   const end = x + width - 24;
   const span = end - start;
@@ -860,11 +939,21 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbleProgress, 
   if (calibrated) {
     const marbleTrackY = trackY - 9;
     const marbleColors = ["#c8a9e7", "#92cec3", "#f0d184"];
+    const radius = compact ? 2.5 : 3.5;
+    const obstacleHalfWidth = 4;
+    state.marbleRadiusRatio = radius / span;
+    state.obstacleHalfWidthRatio = obstacleHalfWidth / span;
     line(start, marbleTrackY, end, marbleTrackY, "#65786d", 1);
-    marbleColors.forEach((color, index) => {
-      const phase = (marbleProgress + index / marbleColors.length) % 1;
-      const radius = compact ? 2.5 : 3.5;
-      const marbleX = start + radius + phase * (span - radius * 2);
+    box(start - 3, marbleTrackY - 5, 6, 10, "#62593f", "#c5a96c", 2);
+    box(end - 3, marbleTrackY - 5, 6, 10, "#62593f", "#c5a96c", 2);
+    marbleObstaclePositions.forEach((position) => {
+      const obstacleX = start + position * span;
+      box(obstacleX - obstacleHalfWidth, marbleTrackY - 5, obstacleHalfWidth * 2, 10, "#756443", "#d0b779", 2);
+      circle(obstacleX, marbleTrackY - 1, 1.4, "#f5e4ad");
+    });
+    marbles.forEach((marble, index) => {
+      const color = marbleColors[index % marbleColors.length];
+      const marbleX = start + marble.position * span;
       const gradient = context.createRadialGradient(
         marbleX - radius * 0.35,
         marbleTrackY - radius * 0.4,
@@ -880,7 +969,7 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbleProgress, 
       context.arc(marbleX, marbleTrackY, radius, 0, Math.PI * 2);
       context.fillStyle = gradient;
       context.fill();
-      const rollAngle = marbleProgress * Math.PI * 2 + index * 2;
+      const rollAngle = marble.rotation;
       line(
         marbleX,
         marbleTrackY,
@@ -967,7 +1056,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   text("SHUTTLE / WEFT", mechanismCenterX, bodyY - 4, 6, "#d3b77b", { font: "mono", align: "center" });
   text("FINE THIMBLE · 0.01", thimbleXRight + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
   const bridgeScaleY = bodyY + bodyHeight + (tiny ? 3 : 5);
-  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny, state.marbleProgress, isBridgeCalibrated());
+  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny, state.marbles, isBridgeCalibrated());
 
   const measurements = measurementParts();
   const readingY = y + (tiny ? 82 : small ? 120 : 138);
@@ -1267,6 +1356,7 @@ function runAction(id) {
     state.feedbackType = "quiet";
     announce("The loom is ready. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
     draw();
+    if (isBridgeCalibrated()) startMarbleAnimation();
     return;
   }
   if (id === "instructions") {
