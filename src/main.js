@@ -13,6 +13,7 @@ const strands = [
 const roman = ["I", "II", "III", "IV", "V"];
 const tolerance = 0.02;
 const state = {
+  screen: "title",
   width: 0,
   height: 0,
   pixelRatio: 1,
@@ -157,6 +158,8 @@ function adjust(amount) {
 }
 
 function resetGame() {
+  state.screen = "game";
+  state.screen = "game";
   state.round = 0;
   state.reading = 0;
   state.score = 0;
@@ -487,10 +490,99 @@ function drawHeader(width, mobile) {
   star(mobile ? 22 : 42, headerHeight / 2, 11, 5, 8, palette.gold);
   text("THE WEAVER'S LOFT", mobile ? 41 : 62, headerHeight / 2 - 1, mobile ? 9 : 10, palette.paper, { weight: 700, letterSpacing: 1.3 });
   text("THREAD & MEASURE", mobile ? 41 : 62, headerHeight / 2 + 12, 7, palette.gold, { font: "mono", letterSpacing: 1.5 });
-  if (!mobile) {
+  if (state.screen === "game") {
+    const menuWidth = mobile ? 46 : 54;
+    const restartWidth = mobile ? 59 : 70;
+    const gap = 6;
+    const restartX = width - (mobile ? 10 : 24) - restartWidth;
+    const menuX = restartX - gap - menuWidth;
+    const buttonY = (headerHeight - 22) / 2;
+    addHit("title", menuX, buttonY, menuWidth, 22);
+    addHit("restart", restartX, buttonY, restartWidth, 22);
+    drawButton("MENU", null, menuX, buttonY, menuWidth, 22, "title");
+    drawButton("RESTART", null, restartX, buttonY, restartWidth, 22, "restart");
+  } else if (!mobile) {
     circle(width - 106, headerHeight / 2 - 1, 3, "#a4bd88");
     text("FREE PLAY", width - 42, headerHeight / 2 + 2, 8, palette.gold, { font: "mono", align: "right", letterSpacing: 1 });
   }
+}
+
+function drawTitleScreen(width, height, mobile, compact) {
+  const cardWidth = Math.min(mobile ? 430 : 640, width - 30);
+  const cardHeight = compact ? Math.min(370, height - 90) : mobile ? 470 : 430;
+  const x = (width - cardWidth) / 2;
+  const y = Math.max(mobile ? 96 : 72, (height - cardHeight) / 2);
+  box(x, y, cardWidth, cardHeight, "rgba(25, 26, 22, 0.94)", "#786744", 7);
+  box(x + 7, y + 7, cardWidth - 14, cardHeight - 14, "rgba(22, 23, 19, 0.38)", "#ffffff12", 4);
+  star(x + 25, y + 25, 5, 2, 4, palette.gold);
+  star(x + cardWidth - 25, y + 25, 5, 2, 4, palette.gold);
+  star(x + 25, y + cardHeight - 25, 5, 2, 4, palette.gold);
+  star(x + cardWidth - 25, y + cardHeight - 25, 5, 2, 4, palette.gold);
+
+  text("A FANTASY THREADCRAFT", width / 2, y + (compact ? 48 : 65), 8, palette.gold, { font: "mono", align: "center", letterSpacing: 1.8 });
+  text("Loom & Micrometer", width / 2, y + (compact ? 105 : 132), mobile ? 30 : compact ? 38 : 44, palette.paper, { font: "serif", align: "center", weight: 500 });
+  text("MEASURE ENCHANTED THREAD. WEAVE THE NIGHT SKY.", width / 2, y + (compact ? 129 : 160), mobile ? 7 : 8, "#aaa18c", { font: "mono", align: "center", letterSpacing: mobile ? 0.45 : 1 });
+  line(x + cardWidth * 0.25, y + (compact ? 151 : 188), x + cardWidth * 0.75, y + (compact ? 151 : 188), "#60543a");
+  star(width / 2, y + (compact ? 151 : 188), 5, 2, 4, palette.gold);
+
+  const stacked = mobile || compact;
+  const buttonY = y + (compact ? 171 : mobile ? 211 : 224);
+  const buttonH = compact ? 38 : mobile ? 49 : 57;
+  const gap = compact ? 6 : 10;
+  const buttonWidth = stacked ? Math.min(290, cardWidth - 48) : (cardWidth - 88) / 3;
+  const buttonX = stacked ? width / 2 - buttonWidth / 2 : x + 24;
+  const buttons = [
+    { id: "play", label: "PLAY", detail: "BEGIN WEAVING", emphasis: true },
+    { id: "instructions", label: "INSTRUCTIONS", detail: "HOW TO PLAY", emphasis: false },
+    { id: "restart", label: "RESTART", detail: "FRESH COMMISSION", emphasis: false },
+  ];
+  buttons.forEach((button, index) => {
+    const bx = stacked ? buttonX : buttonX + index * (buttonWidth + gap);
+    const by = buttonY + (stacked ? index * (buttonH + gap) : 0);
+    addHit(button.id, bx, by, buttonWidth, buttonH);
+    drawButton(button.label, button.detail, bx, by, buttonWidth, buttonH, button.id, button.emphasis);
+  });
+
+  const footerY = stacked ? buttonY + 3 * buttonH + 2 * gap + (compact ? 18 : 28) : buttonY + buttonH + 41;
+  text("✦", width / 2 - 105, footerY, 10, "#c8ac6e", { align: "center" });
+  text("FIVE STRANDS · ONE CELESTIAL TAPESTRY", width / 2, footerY, 7, "#888477", { font: "mono", align: "center", letterSpacing: 1 });
+  text("✦", width / 2 + 105, footerY, 10, "#c8ac6e", { align: "center" });
+}
+
+function drawInstructions(width, height, mobile, compact) {
+  const cardWidth = Math.min(mobile ? 430 : 620, width - 30);
+  const cardHeight = compact ? Math.min(360, height - 90) : mobile ? 520 : 470;
+  const x = (width - cardWidth) / 2;
+  const y = Math.max(mobile ? 96 : 72, (height - cardHeight) / 2);
+  box(x, y, cardWidth, cardHeight, "rgba(25, 26, 22, 0.95)", "#786744", 7);
+  text("THE OLD WEAVER'S NOTES", width / 2, y + 43, 8, palette.gold, { font: "mono", align: "center", letterSpacing: 1.5 });
+  text("How to weave true", width / 2, y + 83, mobile ? 25 : 31, palette.paper, { font: "serif", align: "center", weight: 500 });
+  line(x + 28, y + 101, x + cardWidth - 28, y + 101, "#484337");
+
+  const items = [
+    ["01", "Find the target thickness on the commission."],
+    ["02", "Set your reading within ± 0.02 mm of the target."],
+    ["03", "Check the thread and weave all five strands."],
+  ];
+  const firstY = y + (compact ? 132 : 145);
+  const step = compact ? 43 : 54;
+  items.forEach(([number, description], index) => {
+    const rowY = firstY + index * step;
+    circle(x + 39, rowY - 4, 12, "#302d23", "#7d6a43");
+    text(number, x + 39, rowY - 1, 7, palette.gold, { font: "mono", align: "center" });
+    text(description, x + 60, rowY, mobile ? 8 : 10, "#d0c8b7");
+  });
+
+  const keyY = firstY + items.length * step + 3;
+  box(x + 25, keyY, cardWidth - 50, compact ? 48 : 63, "#22231e", "#3c3b32", 3);
+  text("CONTROLS", x + 38, keyY + 16, 7, palette.gold, { font: "mono", letterSpacing: 0.8 });
+  text("± 0.01 mm fine   ·   ± 0.10 mm coarse", x + 38, keyY + 32, mobile ? 7 : 8, "#cbc2ae", { font: "mono" });
+  text("← / → adjust   ·   Shift + arrow coarse   ·   Enter check", x + 38, keyY + 46, mobile ? 6 : 7, "#969080", { font: "mono" });
+
+  const backY = y + cardHeight - (compact ? 44 : 61);
+  const backWidth = Math.min(220, cardWidth - 64);
+  addHit("back", width / 2 - backWidth / 2, backY, backWidth, compact ? 32 : 40);
+  drawButton("BACK TO TITLE", null, width / 2 - backWidth / 2, backY, backWidth, compact ? 32 : 40, "back", true);
 }
 
 function drawTitle(width, mobile, compact) {
@@ -789,9 +881,19 @@ function draw() {
   drawBackground(width, height);
   const mobile = width < 800;
   const compact = height < 600;
+  state.hits = [];
+  if (state.screen === "title") {
+    drawHeader(width, mobile);
+    drawTitleScreen(width, height, mobile, compact);
+    return;
+  }
+  if (state.screen === "instructions") {
+    drawHeader(width, mobile);
+    drawInstructions(width, height, mobile, compact);
+    return;
+  }
   drawHeader(width, mobile);
   drawTitle(width, mobile, compact);
-  state.hits = [];
 
   const panelX = mobile ? 12 : Math.max(28, (width - Math.min(1120, width - 56)) / 2);
   const panelY = compact ? (mobile ? 112 : 118) : mobile ? 134 : 158;
@@ -852,6 +954,36 @@ function resize() {
 }
 
 function runAction(id) {
+  if (id === "play") {
+    state.screen = "game";
+    state.feedback = "Set the micrometer to the requested thickness.";
+    state.feedbackType = "quiet";
+    announce("The loom is ready. " + currentStrand().name + " needs " + currentStrand().target.toFixed(2) + " millimeters.");
+    draw();
+    return;
+  }
+  if (id === "instructions") {
+    state.screen = "instructions";
+    announce("Instructions: match the target within 0.02 millimeters. Use plus and minus controls, then check the thread.");
+    draw();
+    return;
+  }
+  if (id === "back") {
+    state.screen = "title";
+    announce("Loom and Micrometer title screen. Play, instructions, or restart.");
+    draw();
+    return;
+  }
+  if (id === "title") {
+    state.screen = "title";
+    announce("Returned to the Loom and Micrometer title screen.");
+    draw();
+    return;
+  }
+  if (id === "restart") {
+    resetGame();
+    return;
+  }
   if (id === "fine-down") adjust(-0.01);
   if (id === "fine-up") adjust(0.01);
   if (id === "coarse-down") adjust(-0.1);
@@ -887,6 +1019,36 @@ canvas.addEventListener("pointerleave", () => {
 });
 
 canvas.addEventListener("keydown", (event) => {
+  if (state.screen === "title") {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      runAction("play");
+    } else if (event.key.toLowerCase() === "i") {
+      event.preventDefault();
+      runAction("instructions");
+    } else if (event.key.toLowerCase() === "r") {
+      event.preventDefault();
+      runAction("restart");
+    }
+    return;
+  }
+  if (state.screen === "instructions") {
+    if (event.key === "Escape" || event.key === "Backspace" || event.key === "Enter") {
+      event.preventDefault();
+      runAction("back");
+    }
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    runAction("title");
+    return;
+  }
+  if (event.key.toLowerCase() === "r") {
+    event.preventDefault();
+    runAction("restart");
+    return;
+  }
   if (event.key === "ArrowRight" || event.key === "ArrowUp") {
     event.preventDefault();
     adjust(event.shiftKey ? 0.1 : 0.01);
@@ -907,4 +1069,4 @@ canvas.addEventListener("keydown", (event) => {
 
 window.addEventListener("resize", resize);
 resize();
-announce(`Order I. ${currentStrand().name} needs ${currentStrand().target.toFixed(2)} millimeters.`);
+announce("Loom and Micrometer title screen. Choose Play, Instructions, or Restart.");
