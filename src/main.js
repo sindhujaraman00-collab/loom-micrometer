@@ -154,6 +154,12 @@ function isExactMeasurement(reading, target) {
   return Math.round(reading * 100) === Math.round(target * 100);
 }
 
+function isBridgeCalibrated() {
+  return state.screen === "game" &&
+    state.locked &&
+    Math.abs(state.reading - currentStrand().target) <= tolerance;
+}
+
 function completedCount() {
   return Math.min(state.round + (state.locked ? 1 : 0), strands.length);
 }
@@ -169,7 +175,7 @@ function announce(message) {
 }
 
 function animateCalibratedBridge(timestamp) {
-  if (state.screen !== "game" || !state.locked) {
+  if (!isBridgeCalibrated()) {
     marbleAnimationFrame = 0;
     marbleLastFrameTime = 0;
     return;
@@ -184,7 +190,9 @@ function animateCalibratedBridge(timestamp) {
 }
 
 function startMarbleAnimation() {
-  if (!marbleAnimationFrame) marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
+  if (isBridgeCalibrated() && !marbleAnimationFrame) {
+    marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
+  }
 }
 
 function adjust(amount) {
@@ -959,7 +967,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   text("SHUTTLE / WEFT", mechanismCenterX, bodyY - 4, 6, "#d3b77b", { font: "mono", align: "center" });
   text("FINE THIMBLE · 0.01", thimbleXRight + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
   const bridgeScaleY = bodyY + bodyHeight + (tiny ? 3 : 5);
-  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny, state.marbleProgress, state.locked);
+  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny, state.marbleProgress, isBridgeCalibrated());
 
   const measurements = measurementParts();
   const readingY = y + (tiny ? 82 : small ? 120 : 138);
