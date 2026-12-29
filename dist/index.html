@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#171915" />
+    <meta name="description" content="Tune enchanted threads on the old loft micrometer and weave a tapestry worthy of the stars." />
+    <title>Loom &amp; Micrometer</title>
+    <script type="module" crossorigin src="/assets/index-Dxo4orNG.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BqgIuWPd.css">
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="wordmark" href="#" aria-label="Loom and Micrometer home">
+          <span class="loom-mark" aria-hidden="true">✳</span>
+          <span>THE WEAVER'S LOFT<small>THREAD &amp; MEASURE</small></span>
+        </a>
+        <div class="top-note"><span class="status-dot"></span> THE LOOM IS WARM</div>
+        <div class="top-note"><span class="status-dot"></span> FREE PLAY</div>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="game-title">
+          <div class="eyebrow"><span></span> A LITTLE CRAFT OF PRECISION <span></span></div>
+          <h1 id="game-title">Loom <em>&amp;</em> Micrometer</h1>
+          <p>Every spell begins with a single, perfectly measured thread.</p>
+        </section>
+
+        <section class="game-shell" aria-label="Thread measuring game">
+          <div class="game-topline">
+            <div class="order-label"><span class="order-icon" aria-hidden="true">✧</span><span id="order-name">ORDER I · THE STARWEAVER</span></div>
+            <div class="round-count">STRAND <strong id="round-number">01</strong><span> / </span><span id="round-total">05</span></div>
+          </div>
+
+          <div class="game-content">
+            <div class="workbench">
+              <div class="loom-scene">
+                <div class="scene-caption"><span>THE OLD LOOM</span><span>EST. BEFORE THE MOON</span></div>
+                <div class="loom-art" aria-hidden="true">
+                  <div class="loom-beam beam-top"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="loom-side side-left"></div><div class="loom-side side-right"></div>
+                  <div class="loom-fabric">
+                    <div class="fabric-edge"></div>
+                    <div class="fabric-pattern">
+                      <span class="pattern-star star-one">✦</span><span class="pattern-star star-two">✧</span>
+                      <span class="pattern-star star-three">✧</span><span class="pattern-diamond"></span>
+                      <span class="pattern-line"></span><span class="pattern-line line-two"></span>
+                      <span class="pattern-dot dot-one"></span><span class="pattern-dot dot-two"></span>
+                    </div>
+                    <div class="fabric-fringe"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  </div>
+                  <div class="loom-beam beam-bottom"></div>
+                  <div class="warp-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="scene-glow"></div>
+                </div>
+                <div class="thread-card">
+                  <span class="thread-swatch" id="thread-swatch"></span>
+                  <div class="thread-copy"><span class="micro-label">THREAD ON THE BOBBIN</span><strong id="thread-name">Moonlit silver</strong></div>
+                  <span class="thread-rune" id="thread-rune">✦</span>
+                </div>
+              </div>
+
+              <div class="micrometer-panel">
+                <div class="tool-heading"><div><span class="micro-label">YOUR INSTRUMENT</span><h2>The Loft Micrometer</h2></div><span class="tool-spark" aria-hidden="true">✧</span></div>
+                <div class="instrument">
+                  <div class="instrument-label">LOFT &amp; SONS <span>NO. 07</span></div>
+                  <div class="instrument-body">
+                    <div class="anvil"></div>
+                    <div class="measuring-gap"><div class="sample-thread" id="sample-thread"></div></div>
+                    <div class="spindle" id="spindle"></div>
+                    <div class="sleeve">
+                      <span class="sleeve-zero">0</span><span class="sleeve-mark mark-a"></span><span class="sleeve-mark mark-b"></span><span class="sleeve-mark mark-c"></span><span class="sleeve-mark mark-d"></span><span class="sleeve-mark mark-e"></span>
+                      <span class="sleeve-reading" id="sleeve-reading">0</span>
+                    </div>
+                    <div class="thimble"><span class="thimble-line"></span><span class="thimble-number">0</span></div>
+                    <div class="ratchet"><span></span></div>
+                  </div>
+                  <div class="instrument-foot"><span>ONE TURN = 0.50 MM</span><span>✦ CALIBRATED ✦</span></div>
+                </div>
+                <div class="reading-row">
+                  <span class="micro-label">YOUR READING</span>
+                  <div class="digital-reading"><span id="reading-value">0.00</span><small>mm</small></div>
+                </div>
+                <div class="control-row" aria-label="Adjust the micrometer">
+                  <button class="adjust-button" id="fine-down" type="button" aria-label="Decrease by 0.01 millimeters"><span>−</span><small>− 0.01</small></button>
+                  <button class="adjust-button" id="coarse-down" type="button" aria-label="Decrease by 0.10 millimeters"><span>−</span><small>− 0.10</small></button>
+                  <span class="adjust-hint">TURN THE THIMBLE</span>
+                  <button class="adjust-button" id="coarse-up" type="button" aria-label="Increase by 0.10 millimeters"><span>+</span><small>+ 0.10</small></button>
+                  <button class="adjust-button" id="fine-up" type="button" aria-label="Increase by 0.01 millimeters"><span>+</span><small>+ 0.01</small></button>
+                </div>
+                <button class="measure-button" id="measure-button" type="button"><span>CHECK THE THREAD</span><span aria-hidden="true">↗</span></button>
+                <p class="feedback" id="feedback" aria-live="polite">Set the micrometer to the requested thickness.</p>
+              </div>
+            </div>
+
+            <aside class="order-panel">
+              <div class="order-heading"><span class="micro-label">TODAY'S COMMISSION</span><span class="wax-seal" aria-hidden="true">✦</span></div>
+              <h2>The Celestial<br />Tapestry</h2>
+              <p class="order-description">The night sky has come undone. Weave its constellations back into being.</p>
+              <div class="divider"><span>✧</span></div>
+              <div class="target-block">
+                <span class="micro-label">THREAD THICKNESS NEEDED</span>
+                <div class="target-number"><span id="target-value">0.00</span><small>mm</small></div>
+                <div class="tolerance"><span class="tolerance-star">✦</span> within <strong>± 0.02 mm</strong> to weave true</div>
+              </div>
+              <div class="target-thread"><span class="target-swatch" id="target-swatch"></span><div><span class="micro-label">SEEKING</span><strong id="target-thread-name">Moonlit silver</strong></div></div>
+              <div class="score-card">
+                <div><span class="micro-label">STARS GATHERED</span><strong><span id="score">000</span><small> / 600</small></strong></div>
+                <div class="streak"><span class="streak-icon">✦</span><span id="streak">0</span><small>STREAK</small></div>
+              </div>
+              <div class="progress-track" aria-label="Order progress"><div class="progress-fill" id="progress-fill"></div></div>
+              <div class="progress-caption"><span>YOUR TAPESTRY</span><span id="progress-caption">0 OF 5 STRANDS</span></div>
+              <div class="hint"><span class="hint-icon">✧</span><p><strong>A note from the old weaver</strong>Fine adjustments are for the final little nudge. Trust your hands.</p></div>
+            </aside>
+          </div>
+        </section>
+
+        <footer class="page-footer"><span>✦</span> TAKE YOUR TIME. THE THREAD KNOWS THE WAY. <span>✦</span></footer>
+      </main>
+    </div>
+  </body>
+</html>
