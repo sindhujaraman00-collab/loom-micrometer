@@ -136,6 +136,12 @@ function currentStrand() {
   return strands[Math.min(state.round, strands.length - 1)];
 }
 
+function measurementParts() {
+  const coarse = Math.floor((state.reading + 0.000001) * 10) / 10;
+  const fine = Math.round((state.reading - coarse) * 100) / 100;
+  return { coarse, fine, total: state.reading };
+}
+
 function completedCount() {
   return Math.min(state.round + (state.locked ? 1 : 0), strands.length);
 }
@@ -154,7 +160,8 @@ function adjust(amount) {
   if (!state.locked) {
     state.movesUsed += 1;
     updateReading(state.reading + amount);
-    announce(`Reading ${state.reading.toFixed(2)} millimeters. Target ${currentStrand().target.toFixed(2)} millimeters.`);
+    const measurements = measurementParts();
+    announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Total ${measurements.total.toFixed(2)} millimeters. Target ${currentStrand().target.toFixed(2)} millimeters.`);
   }
 }
 
@@ -794,12 +801,23 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   text("NODE A", nodeAX, bodyY + bodyHeight + 7, 6, "#9d957f", { font: "mono", align: "center" });
   text("NODE B", nodeBX, bodyY + bodyHeight + 7, 6, "#9d957f", { font: "mono", align: "center" });
 
-  const readingY = y + (tiny ? 73 : small ? 111 : 132);
-  text("YOUR READING", x + 15, readingY, 7, "#929082", { font: "mono", letterSpacing: 0.8 });
-  text(state.reading.toFixed(2), x + width - 35, readingY + 4, tiny ? 15 : small ? 17 : 20, "#dfca8b", { font: "mono", align: "right" });
-  text("mm", x + width - 27, readingY + 3, 8, "#a7a08a", { font: "mono" });
+  const measurements = measurementParts();
+  const readingY = y + (tiny ? 77 : small ? 111 : 132);
+  const readingColumns = [x + 15, x + width * 0.36, x + width - 28];
+  const labels = ["COARSE", "FINE", "TOTAL"];
+  const values = [measurements.coarse, measurements.fine, measurements.total];
+  const labelColor = "#929082";
+  const valueSize = tiny ? 12 : small ? 13 : 17;
+  readingColumns.forEach((columnX, index) => {
+    const align = index === 2 ? "right" : "left";
+    const valueColor = index === 2 ? "#dfca8b" : "#c8c0ab";
+    text(labels[index], columnX, readingY, 6, labelColor, { font: "mono", align, letterSpacing: 0.6 });
+    text(values[index].toFixed(2), columnX, readingY + 15, valueSize, valueColor, { font: "mono", align });
+    if (index < 2) line(columnX + width * 0.24, readingY - 2, columnX + width * 0.24, readingY + 17, "#45453c");
+  });
+  text("mm", x + width - 15, readingY + 14, 7, "#a7a08a", { font: "mono", align: "right" });
 
-  const controlsY = y + (tiny ? 84 : small ? 127 : 151);
+  const controlsY = y + (tiny ? 99 : small ? 139 : 164);
   const controlH = tiny ? 22 : small ? 28 : 32;
   const gap = 6;
   const buttonWidth = Math.max(48, Math.min(small ? 66 : 78, (width - 100) / 4));
@@ -994,11 +1012,12 @@ function draw() {
   const mobile = width < 800;
   const compact = height < 600;
   state.hits = [];
+  const measurements = measurementParts();
   const accessibleLabel = state.screen === "title"
     ? "Loom and Micrometer title screen. Play, instructions, or restart."
     : state.screen === "instructions"
       ? "Loom and Micrometer instructions. Adjust the micrometer within 0.02 millimeters of the target."
-      : `Level ${state.round + 1} of ${strands.length}. Moves remaining unlimited; ${state.movesUsed} used. Target ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
+      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Total ${measurements.total.toFixed(2)} millimeters. Moves remaining unlimited; ${state.movesUsed} used. Target ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
   if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);

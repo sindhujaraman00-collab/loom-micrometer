@@ -14,6 +14,8 @@ The in-game HUD shows the current level, target measurement, game status, and un
 
 The micrometer places the weft shuttle between two measuring nodes. Its coarse screw-thimble adjusts by `0.10 mm`; the fine thimble adjusts by `0.01 mm`.
 
+The instrument readout separates the coarse and fine dial values and shows their combined total in millimeters as the dials turn.
+
 Mouse: click the left/right half of the coarse screw-thimble for `−/+ 0.10 mm`; click the left/right half of the fine thimble for `−/+ 0.01 mm`.
 
 Keyboard: on the title screen, Enter plays, I opens instructions, and R restarts. During play, left/right arrows make fine adjustments; hold Shift for coarse adjustments. Press Enter to check the thread or continue, Escape to return to the title, or R to restart.
