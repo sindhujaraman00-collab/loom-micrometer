@@ -19,11 +19,13 @@ const state = {
   pixelRatio: 1,
   round: 0,
   reading: 0,
+  movesLeft: moveBudget,
   movesUsed: 0,
   score: 0,
   streak: 0,
   locked: false,
   failed: false,
+  exactRewarded: false,
   marbleProgress: 0,
   feedback: "Adjust the bridge gap to the required measurement.",
   feedbackType: "quiet",
@@ -148,6 +150,10 @@ function measurementParts() {
   return { coarse, fine, total: state.reading };
 }
 
+function isExactMeasurement(reading, target) {
+  return Math.round(reading * 100) === Math.round(target * 100);
+}
+
 function completedCount() {
   return Math.min(state.round + (state.locked ? 1 : 0), strands.length);
 }
@@ -182,14 +188,25 @@ function startMarbleAnimation() {
 }
 
 function adjust(amount) {
-  if (state.locked || state.failed || state.movesUsed >= moveBudget) return;
+  if (state.locked || state.failed || state.movesLeft <= 0) return;
   state.movesUsed += 1;
+  state.movesLeft -= 1;
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
   updateReading(state.reading + amount);
 
   const strand = currentStrand();
-  if (state.movesUsed >= moveBudget) {
+  if (isExactMeasurement(state.reading, strand.target) && !state.exactRewarded) {
+    state.exactRewarded = true;
+    state.movesLeft += 5;
+    state.feedback = "Exact match! 5 moves refunded.";
+    state.feedbackType = "success";
+    announce(state.feedback);
+    draw();
+    return;
+  }
+
+  if (state.movesLeft <= 0) {
     if (Math.abs(state.reading - strand.target) <= tolerance) {
       checkReading();
       return;
@@ -211,11 +228,13 @@ function resetGame() {
   state.screen = "game";
   state.round = 0;
   state.reading = 0;
+  state.movesLeft = moveBudget;
   state.movesUsed = 0;
   state.score = 0;
   state.streak = 0;
   state.locked = false;
   state.failed = false;
+  state.exactRewarded = false;
   state.marbleProgress = 0;
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
@@ -225,6 +244,7 @@ function resetGame() {
 
 function retryBridge() {
   state.reading = 0;
+  state.movesLeft = moveBudget;
   state.movesUsed = 0;
   state.failed = false;
   state.feedback = "Adjust the bridge gap to the required measurement.";
@@ -243,9 +263,11 @@ function checkReading() {
     else {
       state.round += 1;
       state.reading = 0;
+      state.movesLeft = moveBudget;
       state.movesUsed = 0;
       state.locked = false;
       state.failed = false;
+      state.exactRewarded = false;
       state.marbleProgress = 0;
       state.feedback = "Adjust the bridge gap to the required measurement.";
       state.feedbackType = "quiet";
@@ -642,7 +664,7 @@ function drawInstructions(width, height, mobile, compact) {
 
   const items = [
     ["01", "Match the bridge marker to the target on the 0–5 mm scale."],
-    ["02", "You have 40 moves per bridge; retry if you run out."],
+    ["02", "40 moves per bridge; an exact displayed match refunds five once."],
     ["03", "Calibrate within ± 0.02 mm to weave all five strands."],
   ];
   const firstY = y + (compact ? 132 : 145);
@@ -1114,6 +1136,7 @@ function gameStatus() {
   if (state.failed) return "RETRY";
   if (state.locked && state.round === strands.length - 1) return "COMPLETE";
   if (state.locked) return "CALIBRATED";
+  if (isExactMeasurement(state.reading, currentStrand().target)) return "EXACT";
   if (state.feedbackType === "miss") return "OFF TARGET";
   if (state.movesUsed > 0) return "MEASURING";
   return "READY";
@@ -1122,12 +1145,12 @@ function gameStatus() {
 function drawGameHud(x, y, width, height, mobile) {
   const level = String(state.round + 1).padStart(2, "0");
   const moves = String(state.movesUsed).padStart(2, "0");
-  const movesLeft = String(Math.max(0, moveBudget - state.movesUsed)).padStart(2, "0");
+  const movesLeft = String(state.movesLeft).padStart(2, "0");
   const target = currentStrand().target.toFixed(2);
   const status = gameStatus();
   const statusColor = status === "COMPLETE" || status === "CALIBRATED"
     ? palette.green
-    : status === "RETRY" || status === "OFF TARGET" ? palette.orange : status === "MEASURING" ? palette.gold : "#a4bd88";
+    : status === "RETRY" || status === "OFF TARGET" ? palette.orange : status === "EXACT" ? palette.green : status === "MEASURING" ? palette.gold : "#a4bd88";
 
   if (mobile) {
     text(`LEVEL ${level} / 05`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
@@ -1161,7 +1184,7 @@ function draw() {
     ? "Loom and Micrometer title screen. Play, instructions, or restart."
     : state.screen === "instructions"
       ? "Loom and Micrometer instructions. Calibrate the bridge gap within 0.02 millimeters of the target."
-      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${Math.max(0, moveBudget - state.movesUsed)} of ${moveBudget} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
+      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${state.movesLeft} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
   if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);

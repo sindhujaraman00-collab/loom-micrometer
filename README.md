@@ -10,7 +10,7 @@ A single-screen 2D HTML canvas game about calibrating a shuttle-weft bridge in a
 4. Compare the current bridge marker with the target marker on the 0–5 mm calibration scale. Use the on-canvas `± 0.10 mm` and `± 0.01 mm` controls to match the required bridge gap, then choose **Calibrate bridge**.
 5. Weave all five strands to finish the celestial tapestry. Each strand must be within `± 0.02 mm`.
 
-The in-game HUD shows the current level, target measurement, game status, and moves remaining. Each bridge allows 40 dial adjustments; when they run out, retry that bridge to reset its reading and restore all 40 moves.
+The in-game HUD shows the current level, target measurement, game status, and moves remaining. Each bridge starts with 40 dial adjustments. An exact match to the displayed `0.01 mm` target refunds five moves once per bridge; merely falling within the `± 0.02 mm` calibration tolerance does not earn the refund. When moves run out, retry that bridge to reset its reading and restore the base 40 moves.
 
 The micrometer places the weft shuttle between two measuring nodes. Its coarse screw-thimble adjusts by `0.10 mm`; the fine thimble adjusts by `0.01 mm`.
 
