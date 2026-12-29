@@ -415,6 +415,22 @@ function adjust(amount) {
   announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Required ${target.toFixed(2)} millimeters.`);
 }
 
+function adjustToLimit(limit) {
+  const difference = Math.round(limit * 100) - Math.round(state.reading * 100);
+  const direction = Math.sign(difference);
+  const coarseSteps = Math.floor(Math.abs(difference) / 10);
+  const fineSteps = Math.abs(difference) % 10;
+
+  for (let step = 0; step < coarseSteps; step += 1) {
+    if (state.locked || state.failed || state.movesLeft <= 0) return;
+    adjust(direction * 0.1);
+  }
+  for (let step = 0; step < fineSteps; step += 1) {
+    if (state.locked || state.failed || state.movesLeft <= 0) return;
+    adjust(direction * 0.01);
+  }
+}
+
 function resetGame() {
   state.screen = "game";
   state.round = 0;
@@ -969,8 +985,8 @@ function drawInstructions(width, height, mobile, compact) {
   const keyY = firstY + items.length * step + 3;
   box(x + 25, keyY, cardWidth - 50, compact ? 48 : 63, "#22231e", "#3c3b32", 3);
   text("CONTROLS", x + 38, keyY + 16, 7, palette.gold, { font: "mono", letterSpacing: 0.8 });
-  text("± 0.01 mm fine   ·   ± 0.10 mm coarse", x + 38, keyY + 32, mobile ? 7 : 8, "#cbc2ae", { font: "mono" });
-  text("Click dial halves to turn · Arrows fine · Shift + arrows coarse", x + 38, keyY + 46, mobile ? 6 : 7, "#969080", { font: "mono" });
+  text("Arrows: ± 0.01 mm · Shift + arrows: ± 0.10 mm · Home/End: limits", x + 38, keyY + 32, mobile ? 6 : 8, "#cbc2ae", { font: "mono" });
+  text("Click dials/buttons · Enter/Space: action · Esc: back · R: restart", x + 38, keyY + 46, mobile ? 6 : 7, "#969080", { font: "mono" });
 
   const backY = y + cardHeight - (compact ? 44 : 61);
   const backWidth = Math.min(220, cardWidth - 64);
@@ -1830,6 +1846,7 @@ function runAction(id) {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
   const bounds = canvas.getBoundingClientRect();
   const x = event.clientX - bounds.left;
   const y = event.clientY - bounds.top;
@@ -1856,7 +1873,7 @@ canvas.addEventListener("pointerleave", () => {
   draw();
 });
 
-canvas.addEventListener("keydown", (event) => {
+window.addEventListener("keydown", (event) => {
   if (state.screen === "title") {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -1895,10 +1912,10 @@ canvas.addEventListener("keydown", (event) => {
     adjust(event.shiftKey ? -0.1 : -0.01);
   } else if (event.key === "Home") {
     event.preventDefault();
-    adjust(-state.reading);
+    adjustToLimit(0);
   } else if (event.key === "End") {
     event.preventDefault();
-    adjust(5 - state.reading);
+    adjustToLimit(5);
   } else if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     checkReading();

@@ -24,8 +24,8 @@ The introductory loom keeps its warp threads straight, and its marble bridge has
 
 A marble must reach the visible goal after each successful calibration sequence. Reach the Level 2 goal to win. Running out of moves displays defeat; retry to restore the applicable move budget.
 
-Mouse: click the left/right half of the coarse screw-thimble for `−/+ 0.10 mm`; click the left/right half of the fine thimble for `−/+ 0.01 mm`.
+Mouse: click title/menu and in-game action buttons. Click the left/right half of the coarse screw-thimble for `−/+ 0.10 mm`; click the left/right half of the fine thimble for `−/+ 0.01 mm`.
 
-Keyboard: on the title screen, Enter plays, I opens instructions, and R restarts. During play, left/right arrows make fine adjustments; hold Shift for coarse adjustments. Press Enter to calibrate the bridge or continue, Escape to return to the title, or R to restart.
+Keyboard: on the title screen, Enter/Space plays, I opens instructions, and R restarts. During play, arrow keys make fine adjustments; hold Shift for coarse adjustments. Home/End turn the micrometer toward its limit one dial step per move. Press Enter/Space to calibrate, release marbles, or continue; Escape returns to the title, and R restarts.
 
 Build the production version with `npm run build`.
