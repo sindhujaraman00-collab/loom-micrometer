@@ -28,6 +28,6 @@ Dial markers ease into each new measurement, and rolling marbles leave a subtle 
 
 Mouse: click title/menu and in-game action buttons. Click the left/right half of the coarse screw-thimble for `−/+ 0.10 mm`; click the left/right half of the fine thimble for `−/+ 0.01 mm`.
 
-Keyboard: on the title screen, Enter/Space plays, I opens instructions, and R restarts. During play, arrow keys make fine adjustments; hold Shift for coarse adjustments. Home/End turn the micrometer toward its limit one dial step per move. Press Enter/Space to calibrate, release marbles, or continue; Escape returns to the title, and R restarts.
+Keyboard: on the title screen, Enter/Space plays, I opens instructions, and R starts a fresh game. During play, arrow keys make fine adjustments; hold Shift for coarse adjustments. Home/End turn the micrometer toward its limit one dial step per move. Press Enter/Space to calibrate, release marbles, or continue; Escape returns to the title, Shift+R instantly restarts the current challenge (Level 2 restarts at gap one), and R starts a fresh game.
 
 Build the production version with `npm run build`.

@@ -476,7 +476,7 @@ function advanceMarbles(elapsedSeconds) {
 }
 
 function animateCalibratedBridge(timestamp) {
-  if (!isMarbleRunActive() && !state.awaitingLaunch) {
+  if (state.screen !== "game" || (!isMarbleRunActive() && !state.awaitingLaunch)) {
     marbleAnimationFrame = 0;
     marbleLastFrameTime = 0;
     return;
@@ -489,7 +489,7 @@ function animateCalibratedBridge(timestamp) {
     marbleLastFrameTime = timestamp;
     draw();
   }
-  if (isMarbleRunActive() || state.awaitingLaunch) {
+  if (state.screen === "game" && (isMarbleRunActive() || state.awaitingLaunch)) {
     marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
   } else {
     marbleAnimationFrame = 0;
@@ -498,10 +498,22 @@ function animateCalibratedBridge(timestamp) {
 }
 
 function startMarbleAnimation() {
-  if ((isMarbleRunActive() || state.awaitingLaunch) && !marbleAnimationFrame) {
+  if (state.screen === "game" && (isMarbleRunActive() || state.awaitingLaunch) && !marbleAnimationFrame) {
     marbleLastFrameTime = 0;
     marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
   }
+}
+
+function stopGameAnimations() {
+  if (marbleAnimationFrame) cancelAnimationFrame(marbleAnimationFrame);
+  marbleAnimationFrame = 0;
+  marbleLastFrameTime = 0;
+  if (dialAnimationFrame) cancelAnimationFrame(dialAnimationFrame);
+  dialAnimationFrame = 0;
+  Object.values(state.dialAnimation).forEach((animation) => {
+    animation.offset = 0;
+    animation.startedAt = 0;
+  });
 }
 
 function adjust(amount, playDialEffect = true) {
@@ -568,6 +580,7 @@ function adjustToLimit(limit) {
 }
 
 function resetGame() {
+  stopGameAnimations();
   state.screen = "game";
   state.round = 0;
   state.calibrationStep = 0;
@@ -593,6 +606,7 @@ function resetGame() {
 }
 
 function retryBridge() {
+  stopGameAnimations();
   const retryingFinale = isTwoStepCalibrationLevel();
   state.reading = 0;
   state.movesLeft = moveBudget;
@@ -603,10 +617,10 @@ function retryBridge() {
   state.bridgeArrived = false;
   state.victory = false;
   state.locked = false;
+  state.score = state.roundScoreStart;
+  state.streak = 0;
   if (retryingFinale) {
     state.calibrationStep = 0;
-    state.score = state.roundScoreStart;
-    state.streak = 0;
     state.exactRewarded = state.levelTwoRewardedTargets[0];
   }
   resetMarbles();
@@ -633,12 +647,14 @@ function checkReading() {
     state.feedbackType = "success";
     announce(state.feedback);
     draw();
+    startMarbleAnimation();
     return;
   }
   if (state.locked) {
     if (!state.bridgeArrived) return;
     if (state.round >= strands.length - 1) resetGame();
     else {
+      stopGameAnimations();
       state.round += 1;
       state.roundScoreStart = state.score;
       state.calibrationStep = 0;
@@ -1125,7 +1141,7 @@ function drawInstructions(width, height, mobile, compact) {
   box(x + 25, keyY, cardWidth - 50, compact ? 48 : 63, "#22231e", "#3c3b32", 3);
   text("CONTROLS", x + 38, keyY + 16, 7, palette.gold, { font: "mono", letterSpacing: 0.8 });
   text("Arrows: ± 0.01 mm · Shift + arrows: ± 0.10 mm · Home/End: limits", x + 38, keyY + 32, mobile ? 6 : 8, "#cbc2ae", { font: "mono" });
-  text("Click dials/buttons · Enter/Space: action · Esc: back · R: restart", x + 38, keyY + 46, mobile ? 6 : 7, "#969080", { font: "mono" });
+  text("Click dials · Enter: action · Esc: menu · R: new game · Shift+R: restart", x + 38, keyY + 46, mobile ? 5 : 7, "#969080", { font: "mono" });
 
   const backY = y + cardHeight - (compact ? 44 : 61);
   const backWidth = Math.min(220, cardWidth - 64);
@@ -1965,26 +1981,31 @@ function resize() {
 function runAction(id) {
   if (id === "play") {
     state.screen = "game";
-    state.feedback = "Adjust the bridge gap to the required measurement.";
-    state.feedbackType = "quiet";
-    announce("The loom is ready. Set the bridge gap to " + currentCalibrationTarget().toFixed(2) + " millimeters.");
+    if (state.failed || state.victory) announce(state.feedback);
+    else if (state.bridgeArrived) announce("Marble arrived! Press Enter to continue.");
+    else if (state.awaitingLaunch) announce("Moving threads animate. Press Enter when clear to release the marbles.");
+    else if (state.locked) announce("Marbles are rolling. Wait for one to reach the goal.");
+    else announce("The loom is ready. Set the bridge gap to " + currentCalibrationTarget().toFixed(2) + " millimeters.");
     draw();
-    if (isMarbleRunActive()) startMarbleAnimation();
+    if (isMarbleRunActive() || state.awaitingLaunch) startMarbleAnimation();
     return;
   }
   if (id === "instructions") {
+    stopGameAnimations();
     state.screen = "instructions";
     announce("Instructions: match the current bridge marker to the target marker within 0.02 millimeters, then calibrate the bridge.");
     draw();
     return;
   }
   if (id === "back") {
+    stopGameAnimations();
     state.screen = "title";
     announce("Loom and Micrometer title screen. Play, instructions, or restart.");
     draw();
     return;
   }
   if (id === "title") {
+    stopGameAnimations();
     state.screen = "title";
     announce("Returned to the Loom and Micrometer title screen.");
     draw();
@@ -2065,7 +2086,8 @@ window.addEventListener("keydown", (event) => {
   }
   if (event.key.toLowerCase() === "r") {
     event.preventDefault();
-    runAction("restart");
+    if (event.shiftKey) retryBridge();
+    else runAction("restart");
     return;
   }
   if (event.key === "ArrowRight" || event.key === "ArrowUp") {
