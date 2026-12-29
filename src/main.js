@@ -227,6 +227,191 @@ function drawButton(label, detail, x, y, width, height, id, emphasis = false) {
   }
 }
 
+function drawTimberBeam(x, y, width, height, vertical = false) {
+  const gradient = vertical
+    ? context.createLinearGradient(x, y, x + width, y)
+    : context.createLinearGradient(x, y, x, y + height);
+  gradient.addColorStop(0, "#715437");
+  gradient.addColorStop(0.28, "#382b20");
+  gradient.addColorStop(0.72, "#2a211b");
+  gradient.addColorStop(1, "#8c6940");
+  context.fillStyle = gradient;
+  context.fillRect(x, y, width, height);
+  context.strokeStyle = "#b08b5638";
+  context.lineWidth = 1;
+  context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+  if (!vertical && height > 5) {
+    line(x + 6, y + height * 0.3, x + width - 6, y + height * 0.3, "#e1bd7530");
+    line(x + 6, y + height * 0.74, x + width - 6, y + height * 0.74, "#17130f66");
+  }
+}
+
+function drawStainedWindow(x, y, width, height) {
+  context.save();
+  context.beginPath();
+  context.moveTo(x, y + height);
+  context.lineTo(x, y + height * 0.34);
+  context.quadraticCurveTo(x, y, x + width / 2, y);
+  context.quadraticCurveTo(x + width, y, x + width, y + height * 0.34);
+  context.lineTo(x + width, y + height);
+  context.closePath();
+  const glass = context.createLinearGradient(x, y, x + width, y + height);
+  glass.addColorStop(0, "#526574");
+  glass.addColorStop(0.45, "#615477");
+  glass.addColorStop(1, "#8f754f");
+  context.fillStyle = glass;
+  context.globalAlpha = 0.54;
+  context.fill();
+  context.clip();
+
+  context.fillStyle = "#8ab0a340";
+  context.fillRect(x + width * 0.08, y + height * 0.12, width * 0.24, height * 0.76);
+  context.fillStyle = "#c9a86838";
+  context.fillRect(x + width * 0.67, y + height * 0.13, width * 0.25, height * 0.75);
+  line(x + width / 2, y + 4, x + width / 2, y + height, "#d5b978aa", 3);
+  line(x, y + height * 0.57, x + width, y + height * 0.57, "#d5b978aa", 3);
+  circle(x + width * 0.69, y + height * 0.3, Math.max(6, width * 0.1), "#e8d39b");
+  circle(x + width * 0.73, y + height * 0.27, Math.max(6, width * 0.1), "#575574");
+  star(x + width * 0.29, y + height * 0.34, Math.max(3, width * 0.04), Math.max(1.5, width * 0.018), 4, "#f2dfaa");
+  star(x + width * 0.42, y + height * 0.74, Math.max(3, width * 0.04), Math.max(1.5, width * 0.018), 4, "#d8c6f0");
+  context.restore();
+
+  context.beginPath();
+  context.moveTo(x - 3, y + height);
+  context.lineTo(x - 3, y + height * 0.34);
+  context.quadraticCurveTo(x - 3, y - 4, x + width / 2, y - 4);
+  context.quadraticCurveTo(x + width + 3, y - 4, x + width + 3, y + height * 0.34);
+  context.lineTo(x + width + 3, y + height);
+  context.strokeStyle = "#a07d4f";
+  context.lineWidth = 5;
+  context.stroke();
+  line(x + width / 2, y + 3, x + width / 2, y + height, "#c2a16b", 2);
+  line(x, y + height * 0.57, x + width, y + height * 0.57, "#c2a16b", 2);
+}
+
+function drawBackdropLoom(x, y, width, height) {
+  const beam = Math.max(5, width * 0.065);
+  drawTimberBeam(x, y, width, beam);
+  drawTimberBeam(x, y + height - beam, width, beam);
+  drawTimberBeam(x, y, beam, height, true);
+  drawTimberBeam(x + width - beam, y, beam, height, true);
+
+  const clothX = x + beam * 1.65;
+  const clothY = y + beam * 1.7;
+  const clothW = width - beam * 3.3;
+  const clothH = height - beam * 3.4;
+  const cloth = context.createLinearGradient(clothX, clothY, clothX + clothW, clothY + clothH);
+  cloth.addColorStop(0, "#5b5941");
+  cloth.addColorStop(0.5, "#4a5441");
+  cloth.addColorStop(1, "#4e4656");
+  context.fillStyle = cloth;
+  context.globalAlpha *= 0.78;
+  context.fillRect(clothX, clothY, clothW, clothH);
+  for (let i = 0; i < 9; i += 1) {
+    const threadX = clothX + (i * clothW) / 8;
+    line(threadX, clothY, threadX, clothY + clothH, i % 2 ? "#d5bd7990" : "#b3c29d90", 1);
+  }
+  for (let i = 0; i < 7; i += 1) {
+    const threadY = clothY + (i * clothH) / 6;
+    line(clothX, threadY, clothX + clothW, threadY, i % 2 ? "#d5bd7970" : "#b3c29d70", 1);
+  }
+  star(x + width / 2, y + height / 2, Math.max(6, beam), Math.max(2, beam * 0.38), 4, "#e1c77d");
+  context.globalAlpha /= 0.78;
+}
+
+function drawSpoolShelf(x, y, width, spoolCount) {
+  drawTimberBeam(x, y, width, 7);
+  drawTimberBeam(x + 3, y + 7, 5, 28, true);
+  drawTimberBeam(x + width - 8, y + 7, 5, 28, true);
+  const colors = ["#c87667", "#d4b86e", "#829e86", "#8e81b2", "#d68b66", "#81a4ac"];
+  const gap = width / (spoolCount + 1);
+  for (let i = 0; i < spoolCount; i += 1) {
+    const spoolX = x + gap * (i + 1);
+    const color = colors[i % colors.length];
+    context.globalAlpha *= 0.82;
+    box(spoolX - 5, y - 21, 10, 25, color, "#e4d3ae66", 3);
+    line(spoolX - 5, y - 17, spoolX + 5, y - 17, "#f1dfb477");
+    line(spoolX - 5, y - 7, spoolX + 5, y - 7, "#2c211d77");
+    context.globalAlpha /= 0.82;
+  }
+}
+
+function drawHangingSkein(x, y, color, size) {
+  context.save();
+  context.globalAlpha = Math.max(context.globalAlpha, 0.9);
+  context.strokeStyle = "#b99b6755";
+  context.lineWidth = 1;
+  line(x, y - size * 1.8, x, y - size * 0.8, "#b99b6777");
+
+  const glow = context.createRadialGradient(x, y, 2, x, y, size * 1.8);
+  glow.addColorStop(0, `${color}55`);
+  glow.addColorStop(1, `${color}00`);
+  circle(x, y + size * 0.15, size * 1.8, glow);
+
+  const spoolGradient = context.createLinearGradient(x - size / 2, y, x + size / 2, y);
+  spoolGradient.addColorStop(0, "#342a22");
+  spoolGradient.addColorStop(0.25, color);
+  spoolGradient.addColorStop(0.7, color);
+  spoolGradient.addColorStop(1, "#403027");
+  box(x - size * 0.43, y - size * 0.65, size * 0.86, size * 1.55, spoolGradient, "#dec58d88", size * 0.22);
+  line(x - size * 0.38, y - size * 0.36, x + size * 0.38, y - size * 0.36, "#f2dfb899");
+  line(x - size * 0.4, y - size * 0.08, x + size * 0.4, y - size * 0.08, "#482f3577");
+  line(x - size * 0.4, y + size * 0.21, x + size * 0.4, y + size * 0.21, "#f2dfb966");
+  context.beginPath();
+  context.moveTo(x, y + size * 0.9);
+  context.bezierCurveTo(x + size * 0.7, y + size * 1.25, x - size * 0.65, y + size * 1.6, x + size * 0.15, y + size * 2.2);
+  context.strokeStyle = color;
+  context.lineWidth = 1.5;
+  context.stroke();
+  star(x + size * 0.15, y + size * 2.2, 2.5, 1, 4, "#e7d59b");
+  context.restore();
+}
+
+function drawTapestryRunner(width, height) {
+  const rugWidth = Math.min(width * 0.46, 560);
+  const rugHeight = Math.max(42, height * 0.115);
+  const x = (width - rugWidth) / 2;
+  const y = height * 0.855;
+  context.save();
+  context.globalAlpha = Math.max(context.globalAlpha, 0.82);
+  const rug = context.createLinearGradient(x, y, x, y + rugHeight);
+  rug.addColorStop(0, "#514052");
+  rug.addColorStop(0.5, "#3d3442");
+  rug.addColorStop(1, "#252932");
+  box(x, y, rugWidth, rugHeight, rug, "#b89a5c", 5);
+  line(x + 12, y + 8, x + rugWidth - 12, y + 8, "#d0b77999");
+  line(x + 12, y + rugHeight - 8, x + rugWidth - 12, y + rugHeight - 8, "#d0b77999");
+  for (let i = 0; i < 13; i += 1) {
+    const motifX = x + 20 + i * ((rugWidth - 40) / 12);
+    star(motifX, y + rugHeight / 2, i === 6 ? 8 : 4, 1.7, 4, i % 3 === 0 ? "#dfc578" : "#b9c9ad");
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const fringeX = x + (i * rugWidth) / 17;
+    line(fringeX, y + rugHeight, fringeX - 2, y + rugHeight + 5, i % 2 ? "#b4935c" : "#9784a4");
+  }
+  context.restore();
+}
+
+function drawFloor(width, height) {
+  const floorY = height * 0.84;
+  const floor = context.createLinearGradient(0, floorY, 0, height);
+  floor.addColorStop(0, "#30271f");
+  floor.addColorStop(1, "#171612");
+  context.fillStyle = floor;
+  context.fillRect(0, floorY, width, height - floorY);
+  drawTimberBeam(0, floorY, width, 5);
+  for (let row = 1; row < 5; row += 1) {
+    const plankY = floorY + row * ((height - floorY) / 5);
+    line(0, plankY, width, plankY, "#b18a5230");
+    const offset = (row % 2) * (width * 0.12);
+    for (let seam = -1; seam < 7; seam += 1) {
+      const seamX = offset + seam * (width / 6);
+      line(seamX, plankY, seamX, plankY + (height - floorY) / 5, "#0b0b092d");
+    }
+  }
+  drawTapestryRunner(width, height);
+}
+
 function drawBackground(width, height) {
   const gradient = context.createRadialGradient(width * 0.48, height * 0.43, 20, width * 0.5, height * 0.45, Math.max(width, height) * 0.78);
   gradient.addColorStop(0, "#29291f");
@@ -234,11 +419,60 @@ function drawBackground(width, height) {
   gradient.addColorStop(1, palette.ink);
   context.fillStyle = gradient;
   context.fillRect(0, 0, width, height);
+
+  context.save();
+  context.globalAlpha = 0.76;
+  drawTimberBeam(0, 0, width, Math.max(8, height * 0.018));
+  drawTimberBeam(0, height * 0.13, width, Math.max(4, height * 0.009));
+  drawTimberBeam(0, height * 0.82, width, Math.max(5, height * 0.012));
+  drawTimberBeam(0, 0, Math.max(10, width * 0.014), height, true);
+  drawTimberBeam(width - Math.max(10, width * 0.014), 0, Math.max(10, width * 0.014), height, true);
+
+  const windowW = Math.min(108, width * 0.12);
+  const windowH = Math.min(218, height * 0.3);
+  drawStainedWindow(width * 0.035, height * 0.17, windowW, windowH);
+  drawStainedWindow(width - width * 0.035 - windowW, height * 0.17, windowW, windowH);
+
+  const skeinColors = ["#d77b68", "#d9bd6e", "#8ba98c", "#ad8bc2", "#76a6b0"];
+  const skeinY = height * 0.09;
+  for (let i = 0; i < skeinColors.length; i += 1) {
+    const offset = width * (0.025 + i * 0.023);
+    drawHangingSkein(offset, skeinY + (i % 2) * 5, skeinColors[i], Math.max(11, Math.min(17, width * 0.014)));
+    drawHangingSkein(width - offset, skeinY + (i % 2) * 5, skeinColors[ skeinColors.length - 1 - i ], Math.max(11, Math.min(17, width * 0.014)));
+  }
+
+  const loomW = Math.min(190, width * 0.17);
+  const loomY = height * 0.37;
+  const loomH = Math.min(height * 0.43, height - loomY - 38);
+  drawBackdropLoom(width * 0.018, loomY, loomW, loomH);
+  drawBackdropLoom(width - width * 0.018 - loomW, loomY, loomW, loomH);
+  drawSpoolShelf(width * 0.025, height * 0.72, Math.min(155, width * 0.16), 5);
+  drawSpoolShelf(width - width * 0.025 - Math.min(155, width * 0.16), height * 0.72, Math.min(155, width * 0.16), 5);
+  drawFloor(width, height);
+
+  const yarnColors = ["#d67c68", "#d8bf72", "#8eaa91", "#a48fc4", "#76a6b0"];
+  for (let i = 0; i < yarnColors.length; i += 1) {
+    const startX = width * (0.18 + i * 0.16);
+    context.beginPath();
+    context.moveTo(startX, height * 0.015);
+    context.bezierCurveTo(startX + 22, height * 0.045, startX - 18, height * 0.065, startX + 4, height * 0.1);
+    context.strokeStyle = yarnColors[i];
+    context.globalAlpha = 0.34;
+    context.lineWidth = 2;
+    context.stroke();
+  }
+  context.restore();
+
   for (let i = 0; i < 40; i += 1) {
     const x = (i * 197 + 97) % width;
     const y = (i * 131 + 47) % height;
     const opacity = 0.12 + ((i * 7) % 8) * 0.025;
     circle(x, y, i % 7 === 0 ? 1.3 : 0.8, `rgba(222, 201, 145, ${opacity})`);
+  }
+  for (let i = 0; i < 12; i += 1) {
+    const edgeX = i % 2 === 0 ? 24 + (i * 13) % 110 : width - 24 - (i * 17) % 110;
+    const moteY = height * (0.22 + ((i * 19) % 56) / 100);
+    star(edgeX, moteY, 3 + (i % 3), 1.2, 4, i % 3 === 0 ? "#dec47e55" : "#b8c8a455");
   }
 }
 
