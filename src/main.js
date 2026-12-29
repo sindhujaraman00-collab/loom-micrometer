@@ -22,7 +22,7 @@ const state = {
   score: 0,
   streak: 0,
   locked: false,
-  feedback: "Set the micrometer to the requested thickness.",
+  feedback: "Adjust the bridge gap to the required measurement.",
   feedbackType: "quiet",
   hits: [],
   pointer: { x: -1, y: -1 },
@@ -161,12 +161,11 @@ function adjust(amount) {
     state.movesUsed += 1;
     updateReading(state.reading + amount);
     const measurements = measurementParts();
-    announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Total ${measurements.total.toFixed(2)} millimeters. Target ${currentStrand().target.toFixed(2)} millimeters.`);
+    announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Required ${currentStrand().target.toFixed(2)} millimeters.`);
   }
 }
 
 function resetGame() {
-  state.screen = "game";
   state.screen = "game";
   state.round = 0;
   state.reading = 0;
@@ -174,9 +173,9 @@ function resetGame() {
   state.score = 0;
   state.streak = 0;
   state.locked = false;
-  state.feedback = "Set the micrometer to the requested thickness.";
+  state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
-  announce("New tapestry. " + currentStrand().name + " needs " + currentStrand().target.toFixed(2) + " millimeters.");
+  announce("New calibration. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
   draw();
 }
 
@@ -188,9 +187,9 @@ function checkReading() {
       state.reading = 0;
       state.movesUsed = 0;
       state.locked = false;
-      state.feedback = "Set the micrometer to the requested thickness.";
+      state.feedback = "Adjust the bridge gap to the required measurement.";
       state.feedbackType = "quiet";
-      announce("Next strand: " + currentStrand().name + ". " + currentStrand().target.toFixed(2) + " millimeters.");
+      announce("Next bridge calibration: " + currentStrand().target.toFixed(2) + " millimeters.");
       draw();
     }
     return;
@@ -204,17 +203,19 @@ function checkReading() {
     state.score += earned + Math.min((state.streak - 1) * 10, 40);
     state.locked = true;
     if (state.round === strands.length - 1) {
-      state.feedback = `Tapestry complete! You gathered ${state.score} stars. The loft is aglow.`;
+      state.feedback = `Bridge calibration complete! You gathered ${state.score} stars. The loft is aglow.`;
       state.feedbackType = "success";
     } else {
       state.feedback = difference < 0.005
-        ? `A perfect thread! ${earned} stars gathered.`
-        : `Beautifully woven! ${earned} stars gathered.`;
+        ? `Perfect bridge alignment! ${earned} stars gathered.`
+        : `Bridge calibrated! ${earned} stars gathered.`;
       state.feedbackType = "success";
     }
   } else {
     state.streak = 0;
-    state.feedback = `Not quite — this thread needs to be ${state.reading < strand.target ? "a little thicker" : "a little finer"}.`;
+    state.feedback = state.reading < strand.target
+      ? "Bridge gap is too narrow. Widen it to match the required measurement."
+      : "Bridge gap is too wide. Narrow it to match the required measurement.";
     state.feedbackType = "miss";
   }
   announce(state.feedback);
@@ -578,9 +579,9 @@ function drawInstructions(width, height, mobile, compact) {
   line(x + 28, y + 101, x + cardWidth - 28, y + 101, "#484337");
 
   const items = [
-    ["01", "Measure the target thickness shown in the HUD."],
+    ["01", "Match the bridge marker to the target on the 0–5 mm scale."],
     ["02", "Moves are unlimited; the HUD counts adjustments."],
-    ["03", "Match within ± 0.02 mm and weave all five strands."],
+    ["03", "Calibrate within ± 0.02 mm to weave all five strands."],
   ];
   const firstY = y + (compact ? 132 : 145);
   const step = compact ? 43 : 54;
@@ -732,6 +733,44 @@ function drawShuttle(x, y, width, height, threadColor) {
   circle(x, y, Math.max(1.5, height * 0.12), "#f0d998");
 }
 
+function drawBridgeScale(x, y, width, reading, target, compact) {
+  const start = x + 24;
+  const end = x + width - 24;
+  const span = end - start;
+  const trackY = y + 4;
+  line(start, trackY, end, trackY, "#8c897e", 2);
+  for (let tick = 0; tick <= 10; tick += 1) {
+    const tickX = start + (span * tick) / 10;
+    const major = tick % 2 === 0;
+    line(tickX, trackY - (major ? 4 : 2), tickX, trackY + (major ? 4 : 2), major ? "#c0ad7b" : "#76766d");
+  }
+
+  const targetX = start + (target / 5) * span;
+  const readingX = start + (reading / 5) * span;
+  context.beginPath();
+  context.moveTo(targetX, trackY - 4);
+  context.lineTo(targetX + 4, trackY);
+  context.lineTo(targetX, trackY + 4);
+  context.lineTo(targetX - 4, trackY);
+  context.closePath();
+  context.fillStyle = "#e29a76";
+  context.fill();
+
+  const aligned = Math.abs(reading - target) <= tolerance;
+  const indicatorColor = aligned ? palette.green : palette.gold;
+  context.beginPath();
+  context.arc(readingX, trackY, 2.5, 0, Math.PI * 2);
+  context.fillStyle = indicatorColor;
+  context.fill();
+  context.strokeStyle = "#24251f";
+  context.lineWidth = 1;
+  context.stroke();
+  if (!compact) {
+    text("0", start, y + 17, 5, "#858174", { font: "mono" });
+    text("5 mm", end, y + 17, 5, "#858174", { font: "mono", align: "right" });
+  }
+}
+
 function drawInstrument(x, y, width, height, mobile, compact) {
   box(x, y, width, height, "#20211d", "#424239", 4);
   const strand = currentStrand();
@@ -798,13 +837,13 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   text("COARSE SCREW · 0.10", thimbleXLeft + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
   text("SHUTTLE / WEFT", mechanismCenterX, bodyY - 4, 6, "#d3b77b", { font: "mono", align: "center" });
   text("FINE THIMBLE · 0.01", thimbleXRight + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
-  text("NODE A", nodeAX, bodyY + bodyHeight + 7, 6, "#9d957f", { font: "mono", align: "center" });
-  text("NODE B", nodeBX, bodyY + bodyHeight + 7, 6, "#9d957f", { font: "mono", align: "center" });
+  const bridgeScaleY = bodyY + bodyHeight + (tiny ? 3 : 5);
+  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny);
 
   const measurements = measurementParts();
-  const readingY = y + (tiny ? 77 : small ? 111 : 132);
+  const readingY = y + (tiny ? 82 : small ? 120 : 138);
   const readingColumns = [x + 15, x + width * 0.36, x + width - 28];
-  const labels = ["COARSE", "FINE", "TOTAL"];
+  const labels = ["COARSE", "FINE", "BRIDGE GAP"];
   const values = [measurements.coarse, measurements.fine, measurements.total];
   const labelColor = "#929082";
   const valueSize = tiny ? 12 : small ? 13 : 17;
@@ -817,8 +856,8 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   });
   text("mm", x + width - 15, readingY + 14, 7, "#a7a08a", { font: "mono", align: "right" });
 
-  const controlsY = y + (tiny ? 99 : small ? 139 : 164);
-  const controlH = tiny ? 22 : small ? 28 : 32;
+  const controlsY = y + (tiny ? 105 : small ? 149 : 169);
+  const controlH = tiny ? 17 : small ? 25 : 32;
   const gap = 6;
   const buttonWidth = Math.max(48, Math.min(small ? 66 : 78, (width - 100) / 4));
   const controlsCenterX = x + width / 2;
@@ -842,14 +881,14 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   });
   if (!small && !tiny) text("FINE ← / → · COARSE SHIFT + ← / →", controlsCenterX, controlsY + controlH / 2 + 3, 6, "#a19a87", { font: "mono", align: "center", letterSpacing: 0.2 });
 
-  const actionY = y + height - (tiny ? 30 : small ? 38 : 45);
-  const actionH = tiny ? 20 : small ? 27 : 31;
+  const actionY = y + height - (tiny ? 22 : small ? 36 : 45);
+  const actionH = tiny ? 18 : small ? 24 : 31;
   const actionLabel = state.locked && state.round === strands.length - 1
     ? "WEAVE AGAIN"
-    : state.locked ? "NEXT STRAND" : "CHECK THE THREAD";
+    : state.locked ? "NEXT STRAND" : "CALIBRATE BRIDGE";
   addHit("check", x + 14, actionY, width - 28, actionH);
   drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true);
-  const feedbackY = y + height - (tiny ? 4 : small ? 8 : 10);
+  const feedbackY = tiny ? actionY - 4 : y + height - (small ? 7 : 10);
   const feedbackColor = state.feedbackType === "success" ? palette.green : state.feedbackType === "miss" ? palette.orange : "#979285";
   text(state.feedback, x + width / 2, feedbackY, tiny ? 7 : small ? 7 : 8, feedbackColor, { align: "center" });
 }
@@ -872,7 +911,7 @@ function drawSidebar(x, y, width, height) {
   const targetY = y + 153;
   const targetH = 110;
   box(innerX, targetY, innerWidth, targetH, "#292922", "#49463a", 3);
-  text("THREAD THICKNESS NEEDED", innerX + 12, targetY + 19, 7, "#b3a47e", { font: "mono", letterSpacing: 0.6 });
+  text("REQUIRED BRIDGE GAP", innerX + 12, targetY + 19, 7, "#b3a47e", { font: "mono", letterSpacing: 0.6 });
   text(strand.target.toFixed(2), innerX + 12, targetY + 55, 31, "#e6d39c", { font: "mono" });
   text("mm", innerX + 89, targetY + 54, 9, "#a7a08a", { font: "mono" });
   line(innerX + 11, targetY + 68, innerX + innerWidth - 11, targetY + 68, "#414035");
@@ -915,7 +954,7 @@ function drawCompactSidebar(x, y, width, height) {
   text("TODAY'S COMMISSION", innerX, y + 20, 7, "#c3b187", { font: "mono", letterSpacing: 0.7 });
   text("Celestial Tapestry", innerX, y + 40, 15, "#eee5d5", { font: "serif", weight: 500 });
   box(innerX, y + 50, innerW, 70, "#292922", "#49463a", 3);
-  text("THREAD NEEDED", innerX + 10, y + 66, 6, "#b3a47e", { font: "mono", letterSpacing: 0.5 });
+  text("GAP NEEDED", innerX + 10, y + 66, 6, "#b3a47e", { font: "mono", letterSpacing: 0.5 });
   text(strand.target.toFixed(2), innerX + 10, y + 94, 24, "#e6d39c", { font: "mono" });
   text("mm ± 0.02", innerX + 77, y + 93, 7, "#bcb39d", { font: "mono" });
   circle(innerX + 10, y + 108, 4, strand.color, "#ffffff44");
@@ -944,7 +983,7 @@ function drawMobileOrder(x, y, width, height, compact) {
   text("THE CELESTIAL TAPESTRY", x + 12, y + 34, 11, "#eee5d5", { font: "serif", weight: 500 });
   line(x + 12, y + 44, x + width - 12, y + 44, "#3d3d34");
 
-  text("NEED", x + 13, y + 60, 6, "#b3a47e", { font: "mono", letterSpacing: 0.7 });
+  text("BRIDGE GAP", x + 13, y + 60, 6, "#b3a47e", { font: "mono", letterSpacing: 0.7 });
   text(strand.target.toFixed(2), x + 13, y + 83, 21, "#e6d39c", { font: "mono" });
   text("mm ± 0.02", x + 88, y + 82, 7, "#bcb39d", { font: "mono" });
   circle(x + width * 0.54, y + 68, 6, strand.color, "#ffffff44");
@@ -972,7 +1011,7 @@ function drawMobileOrder(x, y, width, height, compact) {
 
 function gameStatus() {
   if (state.locked && state.round === strands.length - 1) return "COMPLETE";
-  if (state.locked) return "WOVEN";
+  if (state.locked) return "CALIBRATED";
   if (state.feedbackType === "miss") return "RETRY";
   if (state.movesUsed > 0) return "MEASURING";
   return "READY";
@@ -983,25 +1022,27 @@ function drawGameHud(x, y, width, height, mobile) {
   const moves = String(state.movesUsed).padStart(2, "0");
   const target = currentStrand().target.toFixed(2);
   const status = gameStatus();
-  const statusColor = status === "COMPLETE" || status === "WOVEN"
+  const statusColor = status === "COMPLETE" || status === "CALIBRATED"
     ? palette.green
     : status === "RETRY" ? palette.orange : status === "MEASURING" ? palette.gold : "#a4bd88";
 
   if (mobile) {
     text(`LEVEL ${level} / 05`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
     text(`MOVES LEFT ∞ · USED ${moves}`, x + width - 12, y + 16, 8, "#c2b9a6", { font: "mono", align: "right" });
-    text(`TARGET ${target} mm`, x + 12, y + height - 8, 9, "#dfca8b", { font: "mono" });
-    circle(x + width - 69, y + height - 11, 3, statusColor);
-    text(`STATUS ${status}`, x + width - 12, y + height - 8, 8, statusColor, { font: "mono", align: "right" });
+    text(`BRIDGE ${target} mm`, x + 12, y + height - 8, 9, "#dfca8b", { font: "mono" });
+    text("STATUS", x + width - 145, y + height - 8, 6, "#a4a08f", { font: "mono" });
+    circle(x + width - 100, y + height - 11, 3, statusColor);
+    text(status, x + width - 12, y + height - 8, 8, statusColor, { font: "mono", align: "right" });
     return;
   }
 
   const baseline = y + height / 2 + 3;
   text(`LEVEL ${level} / 05`, x + 20, baseline, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.4 });
   text(`MOVES LEFT ∞ · USED ${moves}`, x + 245, baseline, 8, "#c2b9a6", { font: "mono" });
-  text(`TARGET ${target} mm`, x + width * 0.61, baseline, 8, "#dfca8b", { font: "mono" });
-  circle(x + width - 112, baseline - 3, 3, statusColor);
-  text(`STATUS ${status}`, x + width - 20, baseline, 8, statusColor, { font: "mono", align: "right" });
+  text(`BRIDGE ${target} mm`, x + width * 0.61, baseline, 8, "#dfca8b", { font: "mono" });
+  text("STATUS", x + width - 185, baseline, 6, "#a4a08f", { font: "mono" });
+  circle(x + width - 126, baseline - 3, 3, statusColor);
+  text(status, x + width - 20, baseline, 8, statusColor, { font: "mono", align: "right" });
 }
 
 function draw() {
@@ -1016,8 +1057,8 @@ function draw() {
   const accessibleLabel = state.screen === "title"
     ? "Loom and Micrometer title screen. Play, instructions, or restart."
     : state.screen === "instructions"
-      ? "Loom and Micrometer instructions. Adjust the micrometer within 0.02 millimeters of the target."
-      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Total ${measurements.total.toFixed(2)} millimeters. Moves remaining unlimited; ${state.movesUsed} used. Target ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
+      ? "Loom and Micrometer instructions. Calibrate the bridge gap within 0.02 millimeters of the target."
+      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Moves remaining unlimited; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. Status ${gameStatus()}.`;
   if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);
@@ -1088,15 +1129,15 @@ function resize() {
 function runAction(id) {
   if (id === "play") {
     state.screen = "game";
-    state.feedback = "Set the micrometer to the requested thickness.";
+    state.feedback = "Adjust the bridge gap to the required measurement.";
     state.feedbackType = "quiet";
-    announce("The loom is ready. " + currentStrand().name + " needs " + currentStrand().target.toFixed(2) + " millimeters.");
+    announce("The loom is ready. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
     draw();
     return;
   }
   if (id === "instructions") {
     state.screen = "instructions";
-    announce("Instructions: match the target within 0.02 millimeters. Use plus and minus controls, then check the thread.");
+    announce("Instructions: match the current bridge marker to the target marker within 0.02 millimeters, then calibrate the bridge.");
     draw();
     return;
   }
