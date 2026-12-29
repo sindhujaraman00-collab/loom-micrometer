@@ -644,7 +644,56 @@ function drawFloor(width, height) {
   drawTapestryRunner(width, height);
 }
 
+function drawIntroLoftBackground(width, height) {
+  const wall = context.createLinearGradient(0, 0, 0, height);
+  wall.addColorStop(0, "#302d23");
+  wall.addColorStop(0.7, "#20211c");
+  wall.addColorStop(1, "#171915");
+  context.fillStyle = wall;
+  context.fillRect(0, 0, width, height);
+
+  drawTimberBeam(0, 0, width, Math.max(8, height * 0.02));
+  drawTimberBeam(0, height * 0.13, width, Math.max(4, height * 0.01));
+  drawTimberBeam(0, 0, Math.max(9, width * 0.012), height, true);
+  drawTimberBeam(width - Math.max(9, width * 0.012), 0, Math.max(9, width * 0.012), height, true);
+
+  const windowWidth = Math.min(108, width * 0.12);
+  const windowHeight = Math.min(190, height * 0.34);
+  drawStainedWindow(width * 0.055, height * 0.2, windowWidth, windowHeight);
+  drawSpoolShelf(
+    width * 0.81,
+    height * 0.68,
+    Math.min(148, width * 0.16),
+    4
+  );
+  drawFloor(width, height);
+
+  const threadColors = ["#d67c68", "#d8bf72", "#8eaa91"];
+  threadColors.forEach((color, index) => {
+    const threadX = width * (0.32 + index * 0.18);
+    context.beginPath();
+    context.moveTo(threadX, 0);
+    context.bezierCurveTo(threadX + 16, height * 0.04, threadX - 12, height * 0.07, threadX + 3, height * 0.11);
+    context.strokeStyle = color;
+    context.globalAlpha = 0.3;
+    context.lineWidth = 2;
+    context.stroke();
+  });
+  context.globalAlpha = 1;
+
+  for (let i = 0; i < 10; i += 1) {
+    const moteX = (i * 193 + 61) % width;
+    const moteY = height * (0.2 + ((i * 17) % 46) / 100);
+    star(moteX, moteY, 2.5 + (i % 2), 1, 4, "#d8c28b66");
+  }
+}
+
 function drawBackground(width, height) {
+  if (state.screen === "game" && state.round === 0) {
+    drawIntroLoftBackground(width, height);
+    return;
+  }
+
   const gradient = context.createRadialGradient(width * 0.48, height * 0.43, 20, width * 0.5, height * 0.45, Math.max(width, height) * 0.78);
   gradient.addColorStop(0, "#29291f");
   gradient.addColorStop(0.65, "#1c1e19");
@@ -830,7 +879,7 @@ function drawLoom(x, y, width, height, mobile) {
   const dense = height < 95;
   box(x, y, width, height, "#25261f", "#414137", 4);
   const captionY = y + (dense ? 11 : 16);
-  text("THE OLD LOOM", x + 12, captionY, 7, "#a49b84", { font: "mono", letterSpacing: 1 });
+  text(state.round === 0 ? "APPRENTICE'S LOOM" : "THE OLD LOOM", x + 12, captionY, 7, "#a49b84", { font: "mono", letterSpacing: 1 });
   text("EST. BEFORE THE MOON", x + width - 12, captionY, 7, "#777465", { font: "mono", align: "right", letterSpacing: 0.8 });
 
   const loomLeft = x + width * 0.12;
@@ -1038,7 +1087,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   const tiny = compact && height < 230;
   const headingY = y + (tiny ? 16 : small ? 19 : 23);
   text("TWO-NODE SHUTTLE / WEFT", x + 14, headingY - 2, small ? 6 : 7, palette.gold, { font: "mono", letterSpacing: 0.7 });
-  text("The Loft Micrometer", x + 14, headingY + (tiny ? 11 : small ? 13 : 17), small ? 12 : 16, palette.paper, { font: "serif", weight: 500 });
+  text(state.round === 0 ? "Apprentice's Micrometer" : "The Loft Micrometer", x + 14, headingY + (tiny ? 11 : small ? 13 : 17), small ? 12 : 16, palette.paper, { font: "serif", weight: 500 });
   text("DUAL SCREW-THIMBLES", x + width - 14, headingY + 5, small ? 6 : 7, "#8f8978", { font: "mono", align: "right", letterSpacing: 0.35 });
 
   const left = x + 18;
@@ -1091,6 +1140,12 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   nodeGradient.addColorStop(1, "#62665e");
   box(nodeAX - nodeWidth / 2, bodyY + 2, nodeWidth, bodyHeight - 4, nodeGradient, "#d1c9a7", 2);
   box(nodeBX - nodeWidth / 2, bodyY + 2, nodeWidth, bodyHeight - 4, nodeGradient, "#d1c9a7", 2);
+  const nodeBadgeRadius = tiny ? 3 : 4;
+  const nodeBadgeY = bodyY + nodeBadgeRadius + 3;
+  [[nodeAX, "A"], [nodeBX, "B"]].forEach(([nodeX, label]) => {
+    circle(nodeX, nodeBadgeY, nodeBadgeRadius, "#d3b77b", "#39372e");
+    text(label, nodeX, nodeBadgeY + 2, tiny ? 4 : 5, "#292820", { font: "mono", align: "center", weight: 700 });
+  });
   box(nodeAX + nodeWidth / 2 - 1, centerY - 2, 4, 4, "#e4d7b3", "#857753", 1);
   box(nodeBX - nodeWidth / 2 - 3, centerY - 2, 4, 4, "#e4d7b3", "#857753", 1);
 
