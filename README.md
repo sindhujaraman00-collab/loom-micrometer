@@ -31,3 +31,5 @@ Mouse: click title/menu and in-game action buttons. Click the left/right half of
 Keyboard: on the title screen, Enter/Space plays, I opens instructions, and R starts a fresh game. During play, arrow keys make fine adjustments; hold Shift for coarse adjustments. Home/End turn the micrometer toward its limit one dial step per move. Press Enter/Space to calibrate, release marbles, or continue; Escape returns to the title, Shift+R instantly restarts the current challenge (Level 2 restarts at gap one), and R starts a fresh game.
 
 Build the production version with `npm run build`.
+
+In VS Code, choose **Launch Loom & Micrometer** and press **F5** to start Vite and open the game automatically. From a terminal, run `npm run dev` and open `http://127.0.0.1:5173/`.
