@@ -218,6 +218,14 @@ function addHit(id, x, y, width, height) {
   state.hits.push({ id, x, y, width, height });
 }
 
+function pointerOverHit(id) {
+  return state.hits.some((hit) =>
+    hit.id === id &&
+    state.pointer.x >= hit.x && state.pointer.x <= hit.x + hit.width &&
+    state.pointer.y >= hit.y && state.pointer.y <= hit.y + hit.height
+  );
+}
+
 function drawButton(label, detail, x, y, width, height, id, emphasis = false) {
   const hit = state.hits.find((item) => item.id === id);
   const hovered = hit && state.pointer.x >= x && state.pointer.x <= x + width && state.pointer.y >= y && state.pointer.y <= y + height;
@@ -580,7 +588,7 @@ function drawInstructions(width, height, mobile, compact) {
   box(x + 25, keyY, cardWidth - 50, compact ? 48 : 63, "#22231e", "#3c3b32", 3);
   text("CONTROLS", x + 38, keyY + 16, 7, palette.gold, { font: "mono", letterSpacing: 0.8 });
   text("± 0.01 mm fine   ·   ± 0.10 mm coarse", x + 38, keyY + 32, mobile ? 7 : 8, "#cbc2ae", { font: "mono" });
-  text("← / → adjust   ·   Shift + arrow coarse   ·   Enter check", x + 38, keyY + 46, mobile ? 6 : 7, "#969080", { font: "mono" });
+  text("Click dial halves to turn · Arrows fine · Shift + arrows coarse", x + 38, keyY + 46, mobile ? 6 : 7, "#969080", { font: "mono" });
 
   const backY = y + cardHeight - (compact ? 44 : 61);
   const backWidth = Math.min(220, cardWidth - 64);
@@ -672,14 +680,14 @@ function drawLoom(x, y, width, height, mobile) {
   text(strand.rune, x + width - 15, threadY + 3, 14, palette.gold, { align: "center" });
 }
 
-function drawScrewThimble(x, y, width, height, rotation, reverse = false) {
+function drawScrewThimble(x, y, width, height, rotation, reverse = false, hovered = false) {
   const metal = context.createLinearGradient(0, y, 0, y + height);
   metal.addColorStop(0, "#c7c9bd");
   metal.addColorStop(0.18, "#74786f");
   metal.addColorStop(0.48, "#bfc0b6");
   metal.addColorStop(0.75, "#676b62");
   metal.addColorStop(1, "#353932");
-  box(x, y + 2, width, height - 4, metal, "#a9aa9f", 4);
+  box(x, y + 2, width, height - 4, metal, hovered ? "#f0d99d" : "#a9aa9f", 4);
 
   const grooveCount = Math.max(5, Math.floor(width / 5));
   for (let i = 1; i < grooveCount; i += 1) {
@@ -756,8 +764,16 @@ function drawInstrument(x, y, width, height, mobile, compact) {
 
   const coarseTurn = (Math.round(state.reading * 10) % 10) * 36;
   const fineTurn = (Math.round(state.reading * 100) % 10) * 36;
-  drawScrewThimble(thimbleXLeft, bodyY, thimbleWidth, bodyHeight, coarseTurn);
-  drawScrewThimble(thimbleXRight, bodyY, thimbleWidth, bodyHeight, fineTurn, true);
+  const dialHitHeight = bodyHeight + 8;
+  const dialHitY = bodyY - 4;
+  addHit("dial-coarse-down", thimbleXLeft, dialHitY, thimbleWidth / 2, dialHitHeight);
+  addHit("dial-coarse-up", thimbleXLeft + thimbleWidth / 2, dialHitY, thimbleWidth / 2, dialHitHeight);
+  addHit("dial-fine-down", thimbleXRight, dialHitY, thimbleWidth / 2, dialHitHeight);
+  addHit("dial-fine-up", thimbleXRight + thimbleWidth / 2, dialHitY, thimbleWidth / 2, dialHitHeight);
+  const coarseHovered = pointerOverHit("dial-coarse-down") || pointerOverHit("dial-coarse-up");
+  const fineHovered = pointerOverHit("dial-fine-down") || pointerOverHit("dial-fine-up");
+  drawScrewThimble(thimbleXLeft, bodyY, thimbleWidth, bodyHeight, coarseTurn, false, coarseHovered);
+  drawScrewThimble(thimbleXRight, bodyY, thimbleWidth, bodyHeight, fineTurn, true, fineHovered);
 
   const nodeGradient = context.createLinearGradient(0, bodyY, 0, bodyY + bodyHeight);
   nodeGradient.addColorStop(0, "#dbdcd1");
@@ -806,7 +822,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
     addHit(id, bx, by, buttonWidth, controlH);
     drawButton(label, detail, bx, by, buttonWidth, controlH, id);
   });
-  if (!small && !tiny) text("TURN THE THIMBLE", controlsCenterX, controlsY + controlH / 2 + 3, 7, "#79786b", { font: "mono", align: "center", letterSpacing: 0.6 });
+  if (!small && !tiny) text("FINE ← / → · COARSE SHIFT + ← / →", controlsCenterX, controlsY + controlH / 2 + 3, 6, "#a19a87", { font: "mono", align: "center", letterSpacing: 0.2 });
 
   const actionY = y + height - (tiny ? 30 : small ? 38 : 45);
   const actionH = tiny ? 20 : small ? 27 : 31;
@@ -1081,6 +1097,10 @@ function runAction(id) {
     resetGame();
     return;
   }
+  if (id === "dial-coarse-down") adjust(-0.1);
+  if (id === "dial-coarse-up") adjust(0.1);
+  if (id === "dial-fine-down") adjust(-0.01);
+  if (id === "dial-fine-up") adjust(0.01);
   if (id === "fine-down") adjust(-0.01);
   if (id === "fine-up") adjust(0.01);
   if (id === "coarse-down") adjust(-0.1);
