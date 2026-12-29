@@ -20,7 +20,7 @@ The instrument readout separates the coarse and fine dial values and shows their
 
 Level 1 includes an on-screen lesson: turn the dials with the click controls or arrow keys, match the target gap, then calibrate the bridge. Calibration starts the marble run automatically; wait for a marble to reach the goal.
 
-The introductory loom keeps its warp threads straight, and its marble bridge has no bumpers or moving hazards. Later bridges add three visible bumpers and moving tangled warp threads. A thread hit knocks a marble backward; neither bumpers nor threads change the calibration or consume dial moves.
+The introductory loom keeps its warp threads straight, and its marble bridge has no bumpers or moving hazards. Later bridges add three visible bumpers and moving tangled warp threads. Thread hits knock marbles backward without consuming dial moves; the third hit fails the current bridge and allows a retry. The strike count resets on retry.
 
 A marble must reach the visible goal on each calibrated bridge before advancing. Reach all five goals to win. Running out of moves displays defeat; retry the same bridge to restore its 40-move budget.
 
