@@ -12,6 +12,8 @@ A single-screen 2D HTML canvas game about measuring enchanted yarn in a fantasy 
 
 The in-game HUD shows the current level, target measurement, game status, and unlimited moves remaining, with the number of adjustments used on the current strand.
 
+The micrometer places the weft shuttle between two measuring nodes. Its coarse screw-thimble adjusts by `0.10 mm`; the fine thimble adjusts by `0.01 mm`.
+
 Keyboard: on the title screen, Enter plays, I opens instructions, and R restarts. During play, left/right arrows make fine adjustments; hold Shift for coarse adjustments. Press Enter to check the thread or continue, Escape to return to the title, or R to restart.
 
 Build the production version with `npm run build`.

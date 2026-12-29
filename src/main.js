@@ -672,52 +672,111 @@ function drawLoom(x, y, width, height, mobile) {
   text(strand.rune, x + width - 15, threadY + 3, 14, palette.gold, { align: "center" });
 }
 
+function drawScrewThimble(x, y, width, height, rotation, reverse = false) {
+  const metal = context.createLinearGradient(0, y, 0, y + height);
+  metal.addColorStop(0, "#c7c9bd");
+  metal.addColorStop(0.18, "#74786f");
+  metal.addColorStop(0.48, "#bfc0b6");
+  metal.addColorStop(0.75, "#676b62");
+  metal.addColorStop(1, "#353932");
+  box(x, y + 2, width, height - 4, metal, "#a9aa9f", 4);
+
+  const grooveCount = Math.max(5, Math.floor(width / 5));
+  for (let i = 1; i < grooveCount; i += 1) {
+    const grooveX = x + (i * width) / grooveCount;
+    line(grooveX, y + 4, grooveX, y + height - 4, i % 2 ? "#393d36a8" : "#e2e3d988", 1);
+  }
+
+  const faceX = reverse ? x + width - height * 0.48 : x + height * 0.48;
+  circle(faceX, y + height / 2, height * 0.3, "#74786f", "#d4d4c8");
+  circle(faceX, y + height / 2, height * 0.17, "#42463f", "#c5c6bb");
+  context.save();
+  context.translate(faceX, y + height / 2);
+  context.rotate((rotation * Math.PI) / 180);
+  line(0, -height * 0.14, 0, height * 0.14, "#e5d39a", 1.5);
+  context.restore();
+}
+
+function drawShuttle(x, y, width, height, threadColor) {
+  const hull = context.createLinearGradient(x, y - height / 2, x, y + height / 2);
+  hull.addColorStop(0, "#d0b879");
+  hull.addColorStop(0.48, "#795b38");
+  hull.addColorStop(1, "#493726");
+  context.beginPath();
+  context.moveTo(x - width / 2, y);
+  context.quadraticCurveTo(x - width * 0.25, y - height / 2, x + width * 0.32, y - height * 0.34);
+  context.lineTo(x + width / 2, y);
+  context.quadraticCurveTo(x + width * 0.25, y + height / 2, x - width * 0.32, y + height * 0.34);
+  context.closePath();
+  context.fillStyle = hull;
+  context.fill();
+  context.strokeStyle = "#ddc78b";
+  context.lineWidth = 1;
+  context.stroke();
+  line(x - width * 0.25, y, x + width * 0.25, y, threadColor, Math.max(2, height * 0.18));
+  circle(x, y, Math.max(1.5, height * 0.12), "#f0d998");
+}
+
 function drawInstrument(x, y, width, height, mobile, compact) {
   box(x, y, width, height, "#20211d", "#424239", 4);
   const strand = currentStrand();
   const small = mobile;
   const tiny = compact && height < 230;
   const headingY = y + (tiny ? 16 : small ? 19 : 23);
-  text("YOUR INSTRUMENT", x + 14, headingY - 2, 7, palette.gold, { font: "mono", letterSpacing: 1.1 });
+  text("TWO-NODE SHUTTLE / WEFT", x + 14, headingY - 2, small ? 6 : 7, palette.gold, { font: "mono", letterSpacing: 0.7 });
   text("The Loft Micrometer", x + 14, headingY + (tiny ? 11 : small ? 13 : 17), small ? 12 : 16, palette.paper, { font: "serif", weight: 500 });
-  text("LOFT & SONS  ·  NO. 07", x + width - 14, headingY + 5, 7, "#8f8978", { font: "mono", align: "right", letterSpacing: 0.5 });
+  text("DUAL SCREW-THIMBLES", x + width - 14, headingY + 5, small ? 6 : 7, "#8f8978", { font: "mono", align: "right", letterSpacing: 0.35 });
 
   const left = x + 18;
   const right = x + width - 20;
   const bodyY = y + (tiny ? 40 : small ? 59 : 72);
   const bodyHeight = tiny ? 24 : small ? 31 : 39;
-  const anvilX = left + 2;
-  const thimbleWidth = small ? 38 : 48;
-  const ratchetWidth = small ? 10 : 13;
-  const thimbleX = right - thimbleWidth - ratchetWidth - 4;
-  const sleeveX = left + 23;
-  const sleeveWidth = Math.max(70, thimbleX - sleeveX + 4);
-  const metal = context.createLinearGradient(0, bodyY, 0, bodyY + bodyHeight);
-  metal.addColorStop(0, "#b8baaf");
-  metal.addColorStop(0.25, "#62665e");
-  metal.addColorStop(0.53, "#b8b9af");
-  metal.addColorStop(0.76, "#656960");
-  metal.addColorStop(1, "#393d36");
-  box(sleeveX, bodyY + 5, sleeveWidth, bodyHeight - 10, metal, "#aaa99c", 2);
-  box(anvilX, bodyY + 4, 7, bodyHeight - 8, metal, "#aaa99c", 2);
-  box(sleeveX - 10, bodyY + bodyHeight * 0.39, 12, bodyHeight * 0.22, "#1b1c18", "#a9a99f", 1);
-  box(sleeveX - 10, bodyY + bodyHeight * 0.46, 12, 3, strand.color, null, 1);
-  box(thimbleX, bodyY, thimbleWidth, bodyHeight, metal, "#52564e", 4);
-  box(thimbleX + thimbleWidth + 2, bodyY + 3, ratchetWidth, bodyHeight - 6, "#696d63", "#a5a79d", 2);
-  for (let i = 0; i < 11; i += 1) {
-    const markX = sleeveX + 10 + i * Math.max(5, sleeveWidth / 13);
-    const length = i % 5 === 0 ? 8 : 5;
-    line(markX, bodyY + 8, markX, bodyY + 8 + length, "#30312c", 1);
-    line(markX, bodyY + bodyHeight - 8, markX, bodyY + bodyHeight - 8 - length, "#30312c", 1);
-  }
-  const rotation = (state.reading * 68) % 360;
-  context.save();
-  context.translate(thimbleX + 9, bodyY + bodyHeight / 2);
-  context.rotate((rotation * Math.PI) / 180);
-  circle(0, 0, 2.2, "#292a24");
-  line(0, -bodyHeight / 2 + 2, 0, -bodyHeight / 2 + 7, "#34352e", 1);
-  context.restore();
-  text(String(Math.round((state.reading * 100) % 50)), thimbleX + thimbleWidth - 5, bodyY + bodyHeight * 0.65, 7, "#30312b", { font: "mono", align: "right" });
+  const centerY = bodyY + bodyHeight / 2;
+  const mechanismCenterX = x + width / 2;
+  const thimbleWidth = small ? 35 : 46;
+  const thimbleXLeft = left + 4;
+  const thimbleXRight = right - thimbleWidth - 4;
+  const shuttleWidth = small ? 25 : 34;
+  const minimumGap = shuttleWidth + 11;
+  const maximumGap = Math.min(width * 0.34, 144);
+  const nodeGap = minimumGap + (state.reading / 5) * (maximumGap - minimumGap);
+  const nodeAX = mechanismCenterX - nodeGap / 2;
+  const nodeBX = mechanismCenterX + nodeGap / 2;
+  const nodeWidth = small ? 8 : 10;
+  const shaftLeft = thimbleXLeft + thimbleWidth;
+  const shaftRight = thimbleXRight;
+  const shaftGradient = context.createLinearGradient(0, bodyY, 0, bodyY + bodyHeight);
+  shaftGradient.addColorStop(0, "#bdc0b5");
+  shaftGradient.addColorStop(0.4, "#666b62");
+  shaftGradient.addColorStop(0.55, "#c0c2b7");
+  shaftGradient.addColorStop(1, "#555950");
+  box(left, bodyY + bodyHeight * 0.28, right - left, bodyHeight * 0.44, "#292b25", "#696b61", 3);
+  box(shaftLeft, centerY - 3, Math.max(4, nodeAX - nodeWidth / 2 - shaftLeft), 6, shaftGradient, "#aeb0a4", 2);
+  box(nodeBX + nodeWidth / 2, centerY - 3, Math.max(4, shaftRight - nodeBX - nodeWidth / 2), 6, shaftGradient, "#aeb0a4", 2);
+
+  const coarseTurn = (Math.round(state.reading * 10) % 10) * 36;
+  const fineTurn = (Math.round(state.reading * 100) % 10) * 36;
+  drawScrewThimble(thimbleXLeft, bodyY, thimbleWidth, bodyHeight, coarseTurn);
+  drawScrewThimble(thimbleXRight, bodyY, thimbleWidth, bodyHeight, fineTurn, true);
+
+  const nodeGradient = context.createLinearGradient(0, bodyY, 0, bodyY + bodyHeight);
+  nodeGradient.addColorStop(0, "#dbdcd1");
+  nodeGradient.addColorStop(0.42, "#82877e");
+  nodeGradient.addColorStop(0.7, "#d3d4c9");
+  nodeGradient.addColorStop(1, "#62665e");
+  box(nodeAX - nodeWidth / 2, bodyY + 2, nodeWidth, bodyHeight - 4, nodeGradient, "#d1c9a7", 2);
+  box(nodeBX - nodeWidth / 2, bodyY + 2, nodeWidth, bodyHeight - 4, nodeGradient, "#d1c9a7", 2);
+  box(nodeAX + nodeWidth / 2 - 1, centerY - 2, 4, 4, "#e4d7b3", "#857753", 1);
+  box(nodeBX - nodeWidth / 2 - 3, centerY - 2, 4, 4, "#e4d7b3", "#857753", 1);
+
+  line(nodeAX + nodeWidth / 2 + 3, centerY, mechanismCenterX - shuttleWidth * 0.42, centerY, strand.color, 2.5);
+  line(mechanismCenterX + shuttleWidth * 0.42, centerY, nodeBX - nodeWidth / 2 - 3, centerY, strand.color, 2.5);
+  drawShuttle(mechanismCenterX, centerY, shuttleWidth, Math.max(10, bodyHeight * 0.44), strand.color);
+  text("COARSE SCREW · 0.10", thimbleXLeft + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
+  text("SHUTTLE / WEFT", mechanismCenterX, bodyY - 4, 6, "#d3b77b", { font: "mono", align: "center" });
+  text("FINE THIMBLE · 0.01", thimbleXRight + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
+  text("NODE A", nodeAX, bodyY + bodyHeight + 7, 6, "#9d957f", { font: "mono", align: "center" });
+  text("NODE B", nodeBX, bodyY + bodyHeight + 7, 6, "#9d957f", { font: "mono", align: "center" });
 
   const readingY = y + (tiny ? 73 : small ? 111 : 132);
   text("YOUR READING", x + 15, readingY, 7, "#929082", { font: "mono", letterSpacing: 0.8 });
@@ -728,7 +787,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   const controlH = tiny ? 22 : small ? 28 : 32;
   const gap = 6;
   const buttonWidth = Math.max(48, Math.min(small ? 66 : 78, (width - 100) / 4));
-  const centerX = x + width / 2;
+  const controlsCenterX = x + width / 2;
   const centers = [
     x + 17 + buttonWidth / 2,
     x + 23 + buttonWidth * 1.5,
@@ -747,7 +806,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
     addHit(id, bx, by, buttonWidth, controlH);
     drawButton(label, detail, bx, by, buttonWidth, controlH, id);
   });
-  if (!small && !tiny) text("TURN THE THIMBLE", centerX, controlsY + controlH / 2 + 3, 7, "#79786b", { font: "mono", align: "center", letterSpacing: 0.6 });
+  if (!small && !tiny) text("TURN THE THIMBLE", controlsCenterX, controlsY + controlH / 2 + 3, 7, "#79786b", { font: "mono", align: "center", letterSpacing: 0.6 });
 
   const actionY = y + height - (tiny ? 30 : small ? 38 : 45);
   const actionH = tiny ? 20 : small ? 27 : 31;
