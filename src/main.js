@@ -10,6 +10,7 @@ const strands = [
   { name: "Deepwood moss", color: "#89a879", target: 2.62, rune: "❋" },
   { name: "Twilight violet", color: "#ad91cf", target: 1.48, rune: "☾" },
 ];
+const levelTwoTargets = [1.84, 3.28];
 const tolerance = 0.02;
 const moveBudget = 40;
 const marbleDestination = 0.90;
@@ -20,6 +21,7 @@ const state = {
   height: 0,
   pixelRatio: 1,
   round: 0,
+  calibrationStep: 0,
   reading: 0,
   movesLeft: moveBudget,
   movesUsed: 0,
@@ -154,6 +156,14 @@ function currentStrand() {
   return strands[Math.min(state.round, strands.length - 1)];
 }
 
+function currentCalibrationTarget() {
+  return state.round === 1 ? levelTwoTargets[state.calibrationStep] : currentStrand().target;
+}
+
+function isTwoStepCalibrationLevel() {
+  return state.round === 1;
+}
+
 function measurementParts() {
   const coarse = Math.floor((state.reading + 0.000001) * 10) / 10;
   const fine = Math.round((state.reading - coarse) * 100) / 100;
@@ -167,7 +177,7 @@ function isExactMeasurement(reading, target) {
 function isBridgeCalibrated() {
   return state.screen === "game" &&
     state.locked &&
-    Math.abs(state.reading - currentStrand().target) <= tolerance;
+    Math.abs(state.reading - currentCalibrationTarget()) <= tolerance;
 }
 
 function isMarbleRunActive() {
@@ -309,8 +319,8 @@ function adjust(amount) {
   state.feedbackType = "quiet";
   updateReading(state.reading + amount);
 
-  const strand = currentStrand();
-  if (isExactMeasurement(state.reading, strand.target) && !state.exactRewarded) {
+  const target = currentCalibrationTarget();
+  if (isExactMeasurement(state.reading, target) && !state.exactRewarded) {
     state.exactRewarded = true;
     state.movesLeft += 5;
     state.feedback = "Exact match! 5 moves refunded.";
@@ -321,7 +331,7 @@ function adjust(amount) {
   }
 
   if (state.movesLeft <= 0) {
-    if (Math.abs(state.reading - strand.target) <= tolerance) {
+    if (Math.abs(state.reading - target) <= tolerance) {
       checkReading();
       return;
     }
@@ -335,12 +345,13 @@ function adjust(amount) {
   }
 
   const measurements = measurementParts();
-  announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Required ${strand.target.toFixed(2)} millimeters.`);
+  announce(`Coarse ${measurements.coarse.toFixed(2)} millimeters. Fine ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. Required ${target.toFixed(2)} millimeters.`);
 }
 
 function resetGame() {
   state.screen = "game";
   state.round = 0;
+  state.calibrationStep = 0;
   state.reading = 0;
   state.movesLeft = moveBudget;
   state.movesUsed = 0;
@@ -354,7 +365,7 @@ function resetGame() {
   resetMarbles();
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
-  announce("New calibration. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
+  announce("New calibration. Set the bridge gap to " + currentCalibrationTarget().toFixed(2) + " millimeters.");
   draw();
 }
 
@@ -368,7 +379,7 @@ function retryBridge() {
   resetMarbles();
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
-  announce(`Bridge retry. ${moveBudget} moves available. Required gap ${currentStrand().target.toFixed(2)} millimeters.`);
+  announce(`Bridge retry. ${moveBudget} moves available. Required gap ${currentCalibrationTarget().toFixed(2)} millimeters.`);
   draw();
 }
 
@@ -386,6 +397,7 @@ function checkReading() {
     if (state.round >= strands.length - 1) resetGame();
     else {
       state.round += 1;
+      state.calibrationStep = 0;
       state.reading = 0;
       state.movesLeft = moveBudget;
       state.movesUsed = 0;
@@ -397,18 +409,32 @@ function checkReading() {
       resetMarbles();
       state.feedback = "Adjust the bridge gap to the required measurement.";
       state.feedbackType = "quiet";
-      announce("Next bridge calibration: " + currentStrand().target.toFixed(2) + " millimeters.");
+      announce("Next bridge calibration: " + currentCalibrationTarget().toFixed(2) + " millimeters.");
       draw();
     }
     return;
   }
 
   const strand = currentStrand();
-  const difference = Math.abs(state.reading - strand.target);
+  const target = currentCalibrationTarget();
+  const difference = Math.abs(state.reading - target);
   if (difference <= tolerance) {
     const earned = difference < 0.005 ? 100 : difference < 0.015 ? 80 : 60;
     state.streak += 1;
     state.score += earned + Math.min((state.streak - 1) * 10, 40);
+    if (isTwoStepCalibrationLevel() && state.calibrationStep === 0) {
+      state.calibrationStep = 1;
+      state.reading = 0;
+      state.movesLeft = moveBudget;
+      state.movesUsed = 0;
+      state.exactRewarded = false;
+      state.feedback = `First gap calibrated. Set the second gap to ${levelTwoTargets[1].toFixed(2)} mm.`;
+      state.feedbackType = "success";
+      announce(state.feedback);
+      draw();
+      return;
+    }
+
     state.locked = true;
     state.bridgeArrived = false;
     state.victory = false;
@@ -424,7 +450,7 @@ function checkReading() {
     }
   } else {
     state.streak = 0;
-    state.feedback = state.reading < strand.target
+    state.feedback = state.reading < target
       ? "Bridge gap is too narrow. Widen it to match the required measurement."
       : "Bridge gap is too wide. Narrow it to match the required measurement.";
     state.feedbackType = "miss";
@@ -829,7 +855,7 @@ function drawInstructions(width, height, mobile, compact) {
   const items = [
     ["01", "Match the bridge gap within ± 0.02 mm."],
     ["02", "40 moves each; exact reading refunds five moves once."],
-    ["03", "Guide a marble to the goal on all five bridges."],
+    ["03", "Level 2 needs two gaps; then guide marbles to each goal."],
   ];
   const firstY = y + (compact ? 132 : 145);
   const step = compact ? 43 : 54;
@@ -855,7 +881,7 @@ function drawInstructions(width, height, mobile, compact) {
 function drawTitle(width, mobile, compact) {
   const titleY = compact ? 87 : mobile ? 99 : 110;
   const eyebrowY = compact ? 57 : mobile ? 69 : 76;
-  text("A LITTLE CRAFT OF PRECISION", width / 2, eyebrowY, 8, palette.gold, { font: "mono", align: "center", letterSpacing: 1.4 });
+  text(state.round === 1 ? "THE DOUBLE-WEAVE CHALLENGE" : "A LITTLE CRAFT OF PRECISION", width / 2, eyebrowY, 8, palette.gold, { font: "mono", align: "center", letterSpacing: 1.4 });
   line(width / 2 - 132, eyebrowY - 3, width / 2 - 115, eyebrowY - 3, "#796c4d");
   line(width / 2 + 115, eyebrowY - 3, width / 2 + 132, eyebrowY - 3, "#796c4d");
   text("Loom", width / 2 - 27, titleY, mobile ? 27 : 32, "#f0e9db", { font: "serif", align: "right" });
@@ -868,7 +894,8 @@ function drawLoom(x, y, width, height, mobile) {
   const dense = height < 95;
   box(x, y, width, height, "#25261f", "#414137", 4);
   const captionY = y + (dense ? 11 : 16);
-  text(state.round === 0 ? "APPRENTICE'S LOOM" : "THE OLD LOOM", x + 12, captionY, 7, "#a49b84", { font: "mono", letterSpacing: 1 });
+  const loomCaption = state.round === 0 ? "APPRENTICE'S LOOM" : state.round === 1 ? "DOUBLE-WEAVE LOOM" : "THE OLD LOOM";
+  text(loomCaption, x + 12, captionY, 7, "#a49b84", { font: "mono", letterSpacing: 1 });
   text("EST. BEFORE THE MOON", x + width - 12, captionY, 7, "#777465", { font: "mono", align: "right", letterSpacing: 0.8 });
 
   const loomLeft = x + width * 0.12;
@@ -1076,11 +1103,15 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibra
 function drawInstrument(x, y, width, height, mobile, compact) {
   box(x, y, width, height, "#20211d", "#424239", 4);
   const strand = currentStrand();
+  const target = currentCalibrationTarget();
   const small = mobile;
   const tiny = compact && height < 230;
   const headingY = y + (tiny ? 16 : small ? 19 : 23);
   text("TWO-NODE SHUTTLE / WEFT", x + 14, headingY - 2, small ? 6 : 7, palette.gold, { font: "mono", letterSpacing: 0.7 });
-  text(state.round === 0 ? "Apprentice's Micrometer" : "The Loft Micrometer", x + 14, headingY + (tiny ? 11 : small ? 13 : 17), small ? 12 : 16, palette.paper, { font: "serif", weight: 500 });
+  const instrumentTitle = state.round === 0
+    ? "Apprentice's Micrometer"
+    : state.round === 1 ? "Double-Weave Micrometer" : "The Loft Micrometer";
+  text(instrumentTitle, x + 14, headingY + (tiny ? 11 : small ? 13 : 17), small ? 12 : 16, palette.paper, { font: "serif", weight: 500 });
   text("DUAL SCREW-THIMBLES", x + width - 14, headingY + 5, small ? 6 : 7, "#8f8978", { font: "mono", align: "right", letterSpacing: 0.35 });
 
   const left = x + 18;
@@ -1149,7 +1180,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   text("SHUTTLE / WEFT", mechanismCenterX, bodyY - 4, 6, "#d3b77b", { font: "mono", align: "center" });
   text("FINE THIMBLE · 0.01", thimbleXRight + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
   const bridgeScaleY = bodyY + bodyHeight + (tiny ? 3 : 5);
-  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny, state.marbles, isBridgeCalibrated());
+  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, target, tiny, state.marbles, isBridgeCalibrated());
 
   const measurements = measurementParts();
   const readingY = y + (tiny ? 82 : small ? 120 : 138);
@@ -1200,7 +1231,9 @@ function drawInstrument(x, y, width, height, mobile, compact) {
       ? "WEAVE AGAIN"
       : state.locked && !state.bridgeArrived
         ? "MARBLE IN TRANSIT"
-        : state.locked ? "NEXT STRAND" : "CALIBRATE BRIDGE";
+        : state.locked ? "NEXT STRAND" : isTwoStepCalibrationLevel()
+          ? `CALIBRATE GAP ${state.calibrationStep + 1}/2`
+          : "CALIBRATE BRIDGE";
   const actionEnabled = !state.locked || state.failed || state.bridgeArrived || state.victory;
   if (actionEnabled) addHit("check", x + 14, actionY, width - 28, actionH);
   drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true, !actionEnabled);
@@ -1210,7 +1243,57 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   text(feedback, x + width / 2, feedbackY, tiny ? 7 : small ? 7 : 8, feedbackColor, { align: "center" });
 }
 
+function drawLevelTwoSidebar(x, y, width, height, compact) {
+  const gutter = compact ? 15 : 19;
+  const innerX = x + gutter;
+  const innerWidth = width - gutter * 2;
+  const listY = y + 52;
+  const listHeight = compact ? 116 : 156;
+  const rowHeight = listHeight / levelTwoTargets.length;
+  const firstComplete = state.calibrationStep > 0 || state.locked || state.bridgeArrived || state.victory;
+  const secondComplete = state.locked || state.bridgeArrived || state.victory;
+  const completed = [firstComplete, secondComplete];
+
+  text("LEVEL 2 · DOUBLE WEAVE", innerX, y + 20, compact ? 7 : 8, "#c3b187", { font: "mono", letterSpacing: 0.6 });
+  text("Two calibration gaps", innerX, y + 41, compact ? 14 : 17, "#eee5d5", { font: "serif", weight: 500 });
+  box(innerX, listY, innerWidth, listHeight, "#292922", "#49463a", 3);
+
+  levelTwoTargets.forEach((target, index) => {
+    const rowY = listY + index * rowHeight;
+    const isComplete = completed[index];
+    const isCurrent = !isComplete && index === state.calibrationStep;
+    const status = isComplete ? "SET" : state.failed && isCurrent ? "RETRY" : isCurrent ? "NOW" : "NEXT";
+    const statusColor = isComplete ? palette.green : isCurrent ? palette.gold : "#898577";
+    if (index > 0) line(innerX + 8, rowY, innerX + innerWidth - 8, rowY, "#414035");
+    text(`GAP ${index + 1}`, innerX + 10, rowY + 15, 6, "#b3a47e", { font: "mono", letterSpacing: 0.5 });
+    text(`${target.toFixed(2)} mm`, innerX + 10, rowY + (compact ? 36 : 43), compact ? 15 : 18, "#e6d39c", { font: "mono" });
+    text("± 0.02", innerX + (compact ? 91 : 104), rowY + (compact ? 35 : 42), 6, "#bcb39d", { font: "mono" });
+    text(status, innerX + innerWidth - 10, rowY + 15, 6, statusColor, { font: "mono", align: "right", letterSpacing: 0.4 });
+  });
+
+  const noteY = listY + listHeight + 17;
+  text("Calibrate both gaps; marbles release", innerX, noteY, compact ? 6 : 8, "#c9bea5");
+  text("after the second calibration.", innerX, noteY + (compact ? 12 : 15), compact ? 6 : 8, "#c9bea5");
+  const strand = currentStrand();
+  const detailY = noteY + (compact ? 34 : 43);
+  circle(innerX + 4, detailY - 2, 4, strand.color, "#ffffff44");
+  text(strand.name, innerX + 14, detailY, 8, palette.paper, { font: "serif", weight: 500 });
+  text(`${state.score} STARS`, innerX + innerWidth, detailY, 7, "#d8c68f", { font: "mono", align: "right" });
+
+  if (!compact) {
+    const progressY = Math.min(detailY + 19, y + height - 19);
+    box(innerX, progressY, innerWidth, 3, "#3a3b32", null, 2);
+    const progress = innerWidth * (completedCount() / strands.length);
+    if (progress > 0) box(innerX, progressY, progress, 3, "#c3ad72", null, 2);
+    text(`${completedCount()} OF ${strands.length} BRIDGES WOVEN`, innerX, progressY + 13, 6, "#888477", { font: "mono" });
+  }
+}
+
 function drawSidebar(x, y, width, height) {
+  if (isTwoStepCalibrationLevel()) {
+    drawLevelTwoSidebar(x, y, width, height, false);
+    return;
+  }
   if (isIntroTutorial()) {
     drawIntroTutorialSidebar(x, y, width, height, false);
     return;
@@ -1248,7 +1331,7 @@ function drawSidebar(x, y, width, height) {
   const statsY = targetY + targetH + 65;
   text("STARS GATHERED", innerX, statsY, 7, "#888477", { font: "mono", letterSpacing: 0.5 });
   text(String(state.score).padStart(3, "0"), innerX, statsY + 23, 16, "#d8c68f", { font: "mono" });
-  text("/ 600", innerX + 45, statsY + 22, 8, "#837e70", { font: "mono" });
+  text("/ 740", innerX + 45, statsY + 22, 8, "#837e70", { font: "mono" });
   star(x + width - 67, statsY + 14, 5, 2, 4, palette.gold);
   text(String(state.streak), x + width - 54, statsY + 18, 14, "#d5bb78", { font: "mono" });
   text("STREAK", x + width - 55, statsY + 31, 6, "#858174", { font: "mono", letterSpacing: 0.5 });
@@ -1270,6 +1353,10 @@ function drawSidebar(x, y, width, height) {
 }
 
 function drawCompactSidebar(x, y, width, height) {
+  if (isTwoStepCalibrationLevel()) {
+    drawLevelTwoSidebar(x, y, width, height, true);
+    return;
+  }
   if (isIntroTutorial()) {
     drawIntroTutorialSidebar(x, y, width, height, true);
     return;
@@ -1362,6 +1449,20 @@ function drawIntroTutorialSidebar(x, y, width, height, compact) {
 function drawMobileOrder(x, y, width, height, compact) {
   const strand = currentStrand();
   box(x, y, width, height, "#22231e", "#414137", 4);
+  if (isTwoStepCalibrationLevel()) {
+    if (compact) {
+      text("LEVEL 2 · DUAL CALIBRATION", x + 11, y + 14, 6, "#c3b187", { font: "mono", letterSpacing: 0.5 });
+      text(`${levelTwoTargets[0].toFixed(2)} mm  →  ${levelTwoTargets[1].toFixed(2)} mm`, x + 11, y + 30, 10, "#e6d39c", { font: "mono" });
+      text(`${state.calibrationStep + 1}/2 · Marbles release after both`, x + 11, y + 46, 6, "#bcb39d", { font: "mono" });
+    } else {
+      text("LEVEL 2 · DOUBLE-WEAVE COMMISSION", x + 12, y + 17, 7, "#c3b187", { font: "mono", letterSpacing: 0.6 });
+      text(`${levelTwoTargets[0].toFixed(2)} mm  →  ${levelTwoTargets[1].toFixed(2)} mm`, x + 12, y + 39, 15, "#e6d39c", { font: "mono" });
+      text(`CALIBRATION ${state.calibrationStep + 1} OF 2 · ± 0.02 mm EACH`, x + 12, y + 58, 7, "#bcb39d", { font: "mono" });
+      text("Both gaps must be set before the marbles roll to the goal.", x + 12, y + 79, 8, "#898577");
+      text(`✦ ${state.score} STARS`, x + width - 12, y + 17, 7, "#d8c68f", { font: "mono", align: "right" });
+    }
+    return;
+  }
   if (compact) {
     text("ORDER", x + 11, y + 14, 6, "#c3b187", { font: "mono", letterSpacing: 0.8 });
     text("Celestial Tapestry", x + 11, y + 29, 10, "#eee5d5", { font: "serif", weight: 500 });
@@ -1404,7 +1505,7 @@ function gameStatus() {
   if (state.victory) return "VICTORY";
   if (state.bridgeArrived) return "ARRIVED";
   if (state.locked) return "CROSSING";
-  if (isExactMeasurement(state.reading, currentStrand().target)) return "EXACT";
+  if (isExactMeasurement(state.reading, currentCalibrationTarget())) return "EXACT";
   if (state.feedbackType === "miss") return "OFF TARGET";
   if (state.movesUsed > 0) return "MEASURING";
   return "READY";
@@ -1414,7 +1515,7 @@ function drawGameHud(x, y, width, height, mobile) {
   const level = String(state.round + 1).padStart(2, "0");
   const moves = String(state.movesUsed).padStart(2, "0");
   const movesLeft = String(state.movesLeft).padStart(2, "0");
-  const target = currentStrand().target.toFixed(2);
+  const target = currentCalibrationTarget().toFixed(2);
   const status = gameStatus();
   const statusColor = status === "VICTORY" || status === "ARRIVED"
     ? palette.green
@@ -1426,6 +1527,9 @@ function drawGameHud(x, y, width, height, mobile) {
     text(`LEVEL ${level} / 05`, x + 12, y + 16, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.35 });
     text(`MOVES LEFT ${movesLeft} · USED ${moves}`, x + width - 12, y + 16, 8, "#c2b9a6", { font: "mono", align: "right" });
     text(`BRIDGE ${target} mm`, x + 12, y + height - 8, 9, "#dfca8b", { font: "mono" });
+    if (isTwoStepCalibrationLevel()) {
+      text(`CAL ${state.calibrationStep + 1}/2`, x + width * 0.43, y + height - 8, 7, "#d8c68f", { font: "mono" });
+    }
     text("STATUS", x + width - 145, y + height - 8, 6, "#a4a08f", { font: "mono" });
     circle(x + width - 100, y + height - 11, 3, statusColor);
     text(status, x + width - 12, y + height - 8, 8, statusColor, { font: "mono", align: "right" });
@@ -1435,7 +1539,7 @@ function drawGameHud(x, y, width, height, mobile) {
   const baseline = y + height / 2 + 3;
   text(`LEVEL ${level} / 05`, x + 20, baseline, 8, "#e1d3b2", { font: "mono", letterSpacing: 0.4 });
   text(`MOVES LEFT ${movesLeft} · USED ${moves}`, x + 245, baseline, 8, "#c2b9a6", { font: "mono" });
-  text(`BRIDGE ${target} mm`, x + width * 0.61, baseline, 8, "#dfca8b", { font: "mono" });
+  text(isTwoStepCalibrationLevel() ? `CAL ${state.calibrationStep + 1}/2 · BRIDGE ${target} mm` : `BRIDGE ${target} mm`, x + width * 0.61, baseline, 8, "#dfca8b", { font: "mono" });
   text("STATUS", x + width - 185, baseline, 6, "#a4a08f", { font: "mono" });
   circle(x + width - 126, baseline - 3, 3, statusColor);
   text(status, x + width - 20, baseline, 8, statusColor, { font: "mono", align: "right" });
@@ -1484,7 +1588,7 @@ function draw() {
     ? "Loom and Micrometer title screen. Play, instructions, or restart."
     : state.screen === "instructions"
       ? "Loom and Micrometer instructions. Calibrate the bridge gap within 0.02 millimeters of the target."
-      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${state.movesLeft} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentStrand().target.toFixed(2)} millimeters. ${isIntroTutorial() ? `Tutorial: ${introTutorialHint()} ` : ""}Status ${gameStatus()}.`;
+      : `Level ${state.round + 1} of ${strands.length}. Coarse measurement ${measurements.coarse.toFixed(2)} millimeters. Fine measurement ${measurements.fine.toFixed(2)} millimeters. Bridge gap ${measurements.total.toFixed(2)} millimeters. ${state.movesLeft} moves remaining; ${state.movesUsed} used. Required bridge gap ${currentCalibrationTarget().toFixed(2)} millimeters. ${isTwoStepCalibrationLevel() ? `Calibration ${state.calibrationStep + 1} of 2; target gaps ${levelTwoTargets[0].toFixed(2)} and ${levelTwoTargets[1].toFixed(2)} millimeters. ` : ""}${isIntroTutorial() ? `Tutorial: ${introTutorialHint()} ` : ""}Status ${gameStatus()}.`;
   if (canvas.getAttribute("aria-label") !== accessibleLabel) canvas.setAttribute("aria-label", accessibleLabel);
   if (state.screen === "title") {
     drawHeader(width, mobile);
@@ -1558,7 +1662,7 @@ function runAction(id) {
     state.screen = "game";
     state.feedback = "Adjust the bridge gap to the required measurement.";
     state.feedbackType = "quiet";
-    announce("The loom is ready. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
+    announce("The loom is ready. Set the bridge gap to " + currentCalibrationTarget().toFixed(2) + " millimeters.");
     draw();
     if (isMarbleRunActive()) startMarbleAnimation();
     return;
