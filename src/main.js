@@ -15,6 +15,10 @@ const tolerance = 0.02;
 const moveBudget = 40;
 const marbleDestination = 0.90;
 const marbleObstaclePositions = [0.70, 0.78, 0.94];
+const movingWarpThreads = [
+  { center: 0.39, amplitude: 0.16, speed: 1.25, phase: 0, color: "#e98662" },
+  { center: 0.67, amplitude: 0.11, speed: 1.05, phase: 2.2, color: "#ad91cf" },
+];
 const state = {
   screen: "title",
   width: 0,
@@ -39,6 +43,9 @@ const state = {
   ],
   marbleRadiusRatio: 0,
   obstacleHalfWidthRatio: 0,
+  warpThreadTime: 0,
+  warpThreadHalfWidthRatio: 0,
+  lastWarpCollisionTime: -Infinity,
   feedback: "Adjust the bridge gap to the required measurement.",
   feedbackType: "quiet",
   hits: [],
@@ -199,17 +206,27 @@ function announce(message) {
 }
 
 function resetMarbles() {
-  state.marbles = [
-    { position: 0.11, velocity: 0.25, rotation: 0 },
-    { position: 0.19, velocity: -0.12, rotation: 1.5 },
-    { position: 0.84, velocity: 0.10, rotation: 3 },
-  ];
+  state.warpThreadTime = 0;
+  state.lastWarpCollisionTime = -Infinity;
+  state.marbles = state.round === 0
+    ? [
+      { position: 0.11, velocity: 0.25, rotation: 0, obstacleHitMask: 0, warpThreadHitMask: 0 },
+      { position: 0.19, velocity: -0.12, rotation: 1.5, obstacleHitMask: 0, warpThreadHitMask: 0 },
+      { position: 0.84, velocity: 0.10, rotation: 3, obstacleHitMask: 0, warpThreadHitMask: 0 },
+      ]
+    : [
+      { position: 0.11, velocity: 0.22, rotation: 0, obstacleHitMask: 0, warpThreadHitMask: 0 },
+      { position: 0.19, velocity: 0.18, rotation: 1.5, obstacleHitMask: 0, warpThreadHitMask: 0 },
+      { position: 0.27, velocity: 0.14, rotation: 3, obstacleHitMask: 0, warpThreadHitMask: 0 },
+      ];
 }
 
 function advanceMarbles(elapsedSeconds) {
   const radius = state.marbleRadiusRatio;
   if (!radius) return;
   const obstacleReach = radius + state.obstacleHalfWidthRatio;
+  const previousWarpThreadTime = state.warpThreadTime;
+  if (state.round > 0) state.warpThreadTime += elapsedSeconds;
 
   for (const marble of state.marbles) {
     const previousPosition = marble.position;
@@ -238,22 +255,53 @@ function advanceMarbles(elapsedSeconds) {
     }
 
     if (state.round > 0) {
-      for (const obstacle of marbleObstaclePositions) {
+      for (let index = 0; index < marbleObstaclePositions.length; index += 1) {
+        const hitMask = 1 << index;
+        if (marble.obstacleHitMask & hitMask) continue;
+        const obstacle = marbleObstaclePositions[index];
         const nearEdge = obstacle - obstacleReach;
         const farEdge = obstacle + obstacleReach;
         if (marble.velocity > 0 && previousPosition <= nearEdge && marble.position >= nearEdge) {
           marble.position = nearEdge;
           marble.velocity = -Math.abs(marble.velocity);
+          marble.obstacleHitMask |= hitMask;
           break;
         }
         if (marble.velocity < 0 && previousPosition >= farEdge && marble.position <= farEdge) {
           marble.position = farEdge;
           marble.velocity = Math.abs(marble.velocity);
+          marble.obstacleHitMask |= hitMask;
           break;
         }
         if (marble.position > nearEdge && marble.position < farEdge) {
           marble.position = marble.velocity > 0 ? nearEdge : farEdge;
           marble.velocity *= -1;
+          marble.obstacleHitMask |= hitMask;
+          break;
+        }
+      }
+
+      for (let index = 0; index < movingWarpThreads.length; index += 1) {
+        const hitMask = 1 << index;
+        if (marble.warpThreadHitMask & hitMask) continue;
+        const thread = movingWarpThreads[index];
+        const previousThreadPosition = movingWarpThreadPosition(thread, previousWarpThreadTime);
+        const threadPosition = movingWarpThreadPosition(thread, state.warpThreadTime);
+        const relativeStart = previousPosition - previousThreadPosition;
+        const relativeEnd = marble.position - threadPosition;
+        const threadReach = radius + state.warpThreadHalfWidthRatio;
+        if (Math.min(relativeStart, relativeEnd) <= threadReach &&
+          Math.max(relativeStart, relativeEnd) >= -threadReach) {
+          const direction = marble.velocity >= 0 ? 1 : -1;
+          marble.position = Math.max(radius, Math.min(1 - radius, marble.position - direction * Math.max(threadReach * 2, 0.05)));
+          marble.velocity = -direction * Math.max(Math.abs(marble.velocity), 0.15);
+          marble.warpThreadHitMask |= hitMask;
+          if (state.warpThreadTime - state.lastWarpCollisionTime > 1) {
+            state.feedback = "A tangled warp thread knocked a marble backward.";
+            state.feedbackType = "warning";
+            state.lastWarpCollisionTime = state.warpThreadTime;
+            announce(state.feedback);
+          }
           break;
         }
       }
@@ -855,7 +903,7 @@ function drawInstructions(width, height, mobile, compact) {
   const items = [
     ["01", "Match the bridge gap within ± 0.02 mm."],
     ["02", "40 moves each; exact reading refunds five moves once."],
-    ["03", "Level 2 needs two gaps; then guide marbles to each goal."],
+    ["03", "Level 2 needs two gaps; threads can knock marbles back."],
   ];
   const firstY = y + (compact ? 132 : 145);
   const step = compact ? 43 : 54;
@@ -1010,6 +1058,30 @@ function drawShuttle(x, y, width, height, threadColor) {
   circle(x, y, Math.max(1.5, height * 0.12), "#f0d998");
 }
 
+function movingWarpThreadPosition(thread, time) {
+  return thread.center + Math.sin(time * thread.speed + thread.phase) * thread.amplitude;
+}
+
+function drawMovingWarpThreads(start, span, trackY, compact) {
+  const loopSize = compact ? 5 : 7;
+  movingWarpThreads.forEach((thread) => {
+    const threadX = start + movingWarpThreadPosition(thread, state.warpThreadTime) * span;
+    const sway = Math.sin(state.warpThreadTime * 4 + thread.phase) * loopSize * 0.35;
+    context.save();
+    context.globalAlpha = 0.95;
+    context.strokeStyle = thread.color;
+    context.lineWidth = compact ? 1.4 : 1.8;
+    context.beginPath();
+    context.moveTo(threadX - loopSize, trackY - loopSize);
+    context.bezierCurveTo(threadX + loopSize + sway, trackY - loopSize * 0.45, threadX - loopSize - sway, trackY + loopSize * 0.45, threadX + loopSize, trackY + loopSize);
+    context.moveTo(threadX + loopSize, trackY - loopSize);
+    context.bezierCurveTo(threadX - loopSize - sway, trackY - loopSize * 0.45, threadX + loopSize + sway, trackY + loopSize * 0.45, threadX - loopSize, trackY + loopSize);
+    context.stroke();
+    circle(threadX, trackY, compact ? 1.8 : 2.4, "#f5e4ad", thread.color);
+    context.restore();
+  });
+}
+
 function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibrated) {
   const start = x + 24;
   const end = x + width - 24;
@@ -1055,6 +1127,7 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibra
     const obstacleHalfWidth = 4;
     state.marbleRadiusRatio = radius / span;
     state.obstacleHalfWidthRatio = state.round === 0 ? 0 : obstacleHalfWidth / span;
+    state.warpThreadHalfWidthRatio = state.round === 0 ? 0 : (compact ? 5 : 7) / span;
     line(start, marbleTrackY, end, marbleTrackY, "#65786d", 1);
     box(start - 3, marbleTrackY - 5, 6, 10, "#62593f", "#c5a96c", 2);
     box(end - 3, marbleTrackY - 5, 6, 10, "#62593f", "#c5a96c", 2);
@@ -1064,6 +1137,7 @@ function drawBridgeScale(x, y, width, reading, target, compact, marbles, calibra
         box(obstacleX - obstacleHalfWidth, marbleTrackY - 5, obstacleHalfWidth * 2, 10, "#756443", "#d0b779", 2);
         circle(obstacleX, marbleTrackY - 1, 1.4, "#f5e4ad");
       });
+      drawMovingWarpThreads(start, span, marbleTrackY, compact);
     }
     marbles.forEach((marble, index) => {
       const color = marbleColors[index % marbleColors.length];
@@ -1238,7 +1312,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   if (actionEnabled) addHit("check", x + 14, actionY, width - 28, actionH);
   drawButton(actionLabel, null, x + 14, actionY, width - 28, actionH, "check", true, !actionEnabled);
   const feedbackY = tiny ? actionY - 4 : y + height - (small ? 7 : 10);
-  const feedbackColor = state.feedbackType === "success" ? palette.green : state.feedbackType === "miss" ? palette.orange : "#979285";
+  const feedbackColor = state.feedbackType === "success" ? palette.green : state.feedbackType === "miss" || state.feedbackType === "warning" ? palette.orange : "#979285";
   const feedback = isIntroTutorial() && small ? introTutorialHint() : state.feedback;
   text(feedback, x + width / 2, feedbackY, tiny ? 7 : small ? 7 : 8, feedbackColor, { align: "center" });
 }
@@ -1272,8 +1346,8 @@ function drawLevelTwoSidebar(x, y, width, height, compact) {
   });
 
   const noteY = listY + listHeight + 17;
-  text("Calibrate both gaps; marbles release", innerX, noteY, compact ? 6 : 8, "#c9bea5");
-  text("after the second calibration.", innerX, noteY + (compact ? 12 : 15), compact ? 6 : 8, "#c9bea5");
+  text("Calibrate both gaps to release marbles.", innerX, noteY, compact ? 6 : 8, "#c9bea5");
+  text("Moving threads can knock them backward.", innerX, noteY + (compact ? 12 : 15), compact ? 6 : 8, "#c9bea5");
   const strand = currentStrand();
   const detailY = noteY + (compact ? 34 : 43);
   circle(innerX + 4, detailY - 2, 4, strand.color, "#ffffff44");
