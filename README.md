@@ -16,6 +16,8 @@ The micrometer places the weft shuttle between two measuring nodes. Its coarse s
 
 The instrument readout separates the coarse and fine dial values and shows their combined bridge gap in millimeters as the dials turn. The scale shows the current gap and required target; calibration succeeds within `± 0.02 mm`.
 
+After a successful calibration, three enchanted marbles roll across the bridge scale as a visual confirmation.
+
 Mouse: click the left/right half of the coarse screw-thimble for `−/+ 0.10 mm`; click the left/right half of the fine thimble for `−/+ 0.01 mm`.
 
 Keyboard: on the title screen, Enter plays, I opens instructions, and R restarts. During play, left/right arrows make fine adjustments; hold Shift for coarse adjustments. Press Enter to calibrate the bridge or continue, Escape to return to the title, or R to restart.

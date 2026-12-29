@@ -22,6 +22,7 @@ const state = {
   score: 0,
   streak: 0,
   locked: false,
+  marbleProgress: 0,
   feedback: "Adjust the bridge gap to the required measurement.",
   feedbackType: "quiet",
   hits: [],
@@ -29,6 +30,9 @@ const state = {
 };
 
 if (!context) throw new Error("This browser does not support the 2D canvas game.");
+
+let marbleAnimationFrame = 0;
+let marbleLastFrameTime = 0;
 
 const palette = {
   ink: "#171915",
@@ -156,6 +160,25 @@ function announce(message) {
   requestAnimationFrame(() => { announcement.textContent = message; });
 }
 
+function animateCalibratedBridge(timestamp) {
+  if (state.screen !== "game" || !state.locked) {
+    marbleAnimationFrame = 0;
+    marbleLastFrameTime = 0;
+    return;
+  }
+  if (timestamp - marbleLastFrameTime >= 1000 / 30) {
+    const elapsed = marbleLastFrameTime ? timestamp - marbleLastFrameTime : 1000 / 30;
+    state.marbleProgress = (state.marbleProgress + elapsed * 0.00017) % 1;
+    marbleLastFrameTime = timestamp;
+    draw();
+  }
+  marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
+}
+
+function startMarbleAnimation() {
+  if (!marbleAnimationFrame) marbleAnimationFrame = requestAnimationFrame(animateCalibratedBridge);
+}
+
 function adjust(amount) {
   if (!state.locked) {
     state.movesUsed += 1;
@@ -173,6 +196,7 @@ function resetGame() {
   state.score = 0;
   state.streak = 0;
   state.locked = false;
+  state.marbleProgress = 0;
   state.feedback = "Adjust the bridge gap to the required measurement.";
   state.feedbackType = "quiet";
   announce("New calibration. Set the bridge gap to " + currentStrand().target.toFixed(2) + " millimeters.");
@@ -187,6 +211,7 @@ function checkReading() {
       state.reading = 0;
       state.movesUsed = 0;
       state.locked = false;
+      state.marbleProgress = 0;
       state.feedback = "Adjust the bridge gap to the required measurement.";
       state.feedbackType = "quiet";
       announce("Next bridge calibration: " + currentStrand().target.toFixed(2) + " millimeters.");
@@ -202,6 +227,7 @@ function checkReading() {
     state.streak += 1;
     state.score += earned + Math.min((state.streak - 1) * 10, 40);
     state.locked = true;
+    state.marbleProgress = 0;
     if (state.round === strands.length - 1) {
       state.feedback = `Bridge calibration complete! You gathered ${state.score} stars. The loft is aglow.`;
       state.feedbackType = "success";
@@ -220,6 +246,7 @@ function checkReading() {
   }
   announce(state.feedback);
   draw();
+  if (state.locked) startMarbleAnimation();
 }
 
 function addHit(id, x, y, width, height) {
@@ -733,7 +760,7 @@ function drawShuttle(x, y, width, height, threadColor) {
   circle(x, y, Math.max(1.5, height * 0.12), "#f0d998");
 }
 
-function drawBridgeScale(x, y, width, reading, target, compact) {
+function drawBridgeScale(x, y, width, reading, target, compact, marbleProgress, calibrated) {
   const start = x + 24;
   const end = x + width - 24;
   const span = end - start;
@@ -765,6 +792,40 @@ function drawBridgeScale(x, y, width, reading, target, compact) {
   context.strokeStyle = "#24251f";
   context.lineWidth = 1;
   context.stroke();
+  if (calibrated) {
+    const marbleTrackY = trackY - 9;
+    const marbleColors = ["#c8a9e7", "#92cec3", "#f0d184"];
+    line(start, marbleTrackY, end, marbleTrackY, "#65786d", 1);
+    marbleColors.forEach((color, index) => {
+      const phase = (marbleProgress + index / marbleColors.length) % 1;
+      const radius = compact ? 2.5 : 3.5;
+      const marbleX = start + radius + phase * (span - radius * 2);
+      const gradient = context.createRadialGradient(
+        marbleX - radius * 0.35,
+        marbleTrackY - radius * 0.4,
+        0.2,
+        marbleX,
+        marbleTrackY,
+        radius
+      );
+      gradient.addColorStop(0, "#fff9e8");
+      gradient.addColorStop(0.35, color);
+      gradient.addColorStop(1, "#48443a");
+      context.beginPath();
+      context.arc(marbleX, marbleTrackY, radius, 0, Math.PI * 2);
+      context.fillStyle = gradient;
+      context.fill();
+      const rollAngle = marbleProgress * Math.PI * 2 + index * 2;
+      line(
+        marbleX,
+        marbleTrackY,
+        marbleX + Math.cos(rollAngle) * radius * 0.65,
+        marbleTrackY + Math.sin(rollAngle) * radius * 0.65,
+        "#fff5d5",
+        0.7
+      );
+    });
+  }
   if (!compact) {
     text("0", start, y + 17, 5, "#858174", { font: "mono" });
     text("5 mm", end, y + 17, 5, "#858174", { font: "mono", align: "right" });
@@ -838,7 +899,7 @@ function drawInstrument(x, y, width, height, mobile, compact) {
   text("SHUTTLE / WEFT", mechanismCenterX, bodyY - 4, 6, "#d3b77b", { font: "mono", align: "center" });
   text("FINE THIMBLE · 0.01", thimbleXRight + thimbleWidth / 2, bodyY - 4, 6, "#a89b7b", { font: "mono", align: "center" });
   const bridgeScaleY = bodyY + bodyHeight + (tiny ? 3 : 5);
-  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny);
+  drawBridgeScale(x + 14, bridgeScaleY, width - 28, state.reading, strand.target, tiny, state.marbleProgress, state.locked);
 
   const measurements = measurementParts();
   const readingY = y + (tiny ? 82 : small ? 120 : 138);
